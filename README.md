@@ -1,0 +1,113 @@
+<p align="center"><img src="pix.svg" width="180" alt="Pix the Plex Wizard"></p>
+
+<h1 align="center">Seedbox Picker</h1>
+<p align="center"><b>Pick it on your seedbox. Pix puts it in Plex.</b></p>
+
+<p align="center">
+  <a href="https://github.com/mcmahaaj/seedbox-picker/archive/refs/heads/main.zip"><b>⬇ Download Seedbox Picker (ZIP)</b></a>
+</p>
+
+Seedbox Picker is a small web app for the Windows PC that runs Plex. You pick finished
+downloads on your seedbox, and it copies **only those** into the right Plex folder.
+Nothing is synced, and nothing you didn't choose gets copied. You use it from any browser
+at home, including your phone.
+
+<p align="center"><img src="docs/hero.png" alt="Seedbox Picker: Discover and Seedbox on the left, the Plex PC on the right" width="900"></p>
+
+- **Discover:** see what's trending on your trackers and search them all at once (through Prowlarr).
+  Click **Get** and it downloads on the seedbox, then lands in Plex by itself when it finishes.
+- **Seedbox:** browse your seedbox, tick what you want, and press the big button.
+  You can also drop `.torrent` files onto the page.
+- **TV made easy:** shows and seasons go into `Show/Season 01` folders automatically.
+- **Want list:** paste a Letterboxd or IMDb list to see what you don't have yet.
+- **Your layout:** drag the ⠿ handle (or tap ↑ ↓) to stack the left panels in the order you like.
+- **Updates itself:** a glowing button appears when there's a new version.
+
+**Safe by design:** it never deletes or changes anything on your seedbox, never overwrites
+anything on your PC (files that already exist are skipped), only copies into the folders you
+choose, and keeps your passwords in Windows Credential Manager, never in a file.
+
+## See it in action
+
+**Copy from your seedbox to Plex:** tick a file, press the button in the middle, and watch it land.
+
+<p align="center"><img src="docs/transfer.gif" alt="Picking a file on the seedbox and copying it into the Movies library" width="820"></p>
+
+**Get something new:** click **Get**, it downloads on your seedbox, then moves into Plex by itself when it's done.
+
+<p align="center"><img src="docs/get.gif" alt="Getting a title from Discover; it downloads on the seedbox and then copies into Plex" width="820"></p>
+
+**Setup takes a few minutes:** Pix walks you through it, and finds your Plex libraries for you.
+
+<p align="center">
+  <img src="docs/wiz_welcome.png" alt="Setup wizard welcome screen with Pix" width="410">
+  <img src="docs/wiz_plex.png" alt="Setup wizard finding Plex libraries" width="410">
+</p>
+
+<sub>Screenshots use demo data with public-domain films.</sub>
+
+## Works with
+
+| | |
+|---|---|
+| **Seedbox connection** | FTPS, SFTP or FTP (any provider; Pix works out which one) |
+| **Torrent app (optional)** | ruTorrent, qBittorrent, Deluge or Transmission, or none at all |
+| **Search (optional)** | Any indexer you've added to Prowlarr |
+| **Plex** | Any libraries: Movies, TV, Anime, Music, AudioBooks... |
+
+## Install (about 3 minutes)
+
+1. On the PC that runs Plex, **[download the ZIP](https://github.com/mcmahaaj/seedbox-picker/archive/refs/heads/main.zip)**.
+2. Unzip it somewhere permanent, such as `C:\SeedboxPicker` (not inside Downloads).
+3. Double-click **start.bat**.
+   - If Windows says "Windows protected your PC", click **More info → Run anyway**.
+   - If Python isn't installed, it offers to install it for you. Press **Y**.
+4. Your browser opens, and **Pix the Plex Wizard** walks you through setup:
+   1. **Seedbox:** paste your provider's welcome email (or type the server, username and password).
+      Pix fills in the boxes and tests the connection.
+   2. **Torrent app:** pick yours (or "Not sure") and paste its web address. You can skip this.
+   3. **Plex:** if Plex runs on this PC, Pix finds your libraries and their folders by itself.
+   4. **Search:** one click installs and connects Prowlarr, or point it at a Prowlarr you already have, or skip.
+5. That's it. Seedbox Picker now runs in the background and starts with Windows.
+   Open **http://localhost:8765**, or the address the last setup screen shows on your phone.
+
+## Use it from your phone or another computer
+
+- **At home:** open the address from the last setup screen (like `http://192.168.1.50:8765`).
+  On a phone, choose **Add to Home Screen** for the app icon. If it doesn't load, allow Python
+  through Windows Firewall on **Private networks** on the Plex PC.
+- **Away from home:** don't open ports on your router. Install **Tailscale** (free) on the
+  Plex PC and your phone, and use the Plex PC's Tailscale address instead.
+
+## Search (Prowlarr)
+
+Setup can install Prowlarr for you. Afterwards, open Prowlarr (http://localhost:9696),
+go to **Indexers → Add Indexer** and add the sites you use. They show up in Seedbox Picker
+automatically. You can also do this later from **⚙ Settings → Set up Prowlarr for me**.
+Already run Prowlarr on another computer? Enter its address and API key in ⚙ Settings instead.
+
+Prowlarr only talks to the sites you add to it, over HTTPS. Downloads always happen on your
+seedbox, not on your PC.
+
+## Everyday stuff
+
+- **Stop it:** run `stop.bat`. **Start it again:** run `start.bat`.
+- **Password changed:** run `start.bat --reset-password`.
+- **Settings:** most are in **⚙ Settings** on the page. Everything else is in `config.json`
+  in the app folder (stop the app, edit, start it again). To redo setup, stop the app and delete `config.json`.
+- **Updates:** click the glowing **Update** button when it appears. Updates only replace the app's
+  own files, never your settings or passwords. If a copy is running, the update waits until it finishes.
+- **Log:** `app.log` in the app folder.
+- Copies run one at a time and show as `name.partial` until complete, so Plex never sees a half-copied
+  file. A copy won't start unless the drive has room plus 1 GB to spare.
+
+## Responsible use
+
+Seedbox Picker is a file manager for your own seedbox and your own media library. It doesn't
+come with, point to, or recommend any content or sites. You're responsible for what you download
+and copy with it: use it only for media you have the right to, and follow the laws where you live
+and the terms of your seedbox provider and any site you use.
+
+## License
+
+[MIT](LICENSE). Pix the Plex Wizard is an original mascot made for this project.
