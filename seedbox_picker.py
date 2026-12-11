@@ -2563,7 +2563,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .ph .ic{font-size:30px;filter:drop-shadow(0 0 10px rgba(124,92,255,.6))}
 .plex .ph .ic{filter:drop-shadow(0 0 10px rgba(229,160,13,.6))}
 .ph h2{margin:0;font-size:18px}.ph .tag{font-size:12px;color:var(--mut)}
-.ph .grow{flex:1}
+.ph .grow{flex:1}.ph .btn{white-space:nowrap}
 .body{padding:14px 16px}
 .btn{background:#253047;color:var(--txt);border:0;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer}
 .btn:hover{background:#2e3a56}
@@ -2698,9 +2698,6 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .tog{background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer;padding:4px 8px;border-radius:8px;transition:transform .2s}
 .tog:hover{color:var(--txt);background:#253047}
 .collapsed .tog{transform:rotate(-90deg)}
-.crowd{margin:10px 0 4px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(135deg,rgba(124,92,255,.08),rgba(76,201,240,.05));padding:8px 12px}
-.crowd summary{cursor:pointer;font-size:13px;list-style:none}.crowd summary::-webkit-details-marker{display:none}
-.crowd summary::before{content:"▸ ";color:var(--mut)}.crowd[open] summary::before{content:"▾ "}
 .crowd .ct{font-weight:700}.crowd b{color:var(--seed2)}
 .crow{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,.05);font-size:13px}
 .crow:first-of-type{border-top:0}
@@ -2713,7 +2710,12 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .btn.cget.dim{opacity:.45;filter:saturate(.4)}.row .rx{display:flex;gap:6px;align-items:center;justify-content:flex-end}.row .rx .badge{white-space:nowrap}.rowget{padding:1px 9px!important;font-size:11px!important;vertical-align:middle}.badge.inplex{background:rgba(229,160,13,.16);color:#ffd27a}.inp{color:#ffd27a!important}
 .crow .nm{white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}.crow .cmeta{display:block;font-size:11px}
 .cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
-.mineRec{margin-top:10px}.mineRec summary{cursor:pointer;font-size:13px}
+.cap{margin:12px 0 4px;border:1px solid var(--line);border-radius:16px;padding:12px 16px;background:linear-gradient(135deg,rgba(124,92,255,.08),rgba(76,201,240,.05));transition:border-color .2s,box-shadow .2s}
+.cap:hover{border-color:rgba(124,92,255,.45)}.cap[open]{box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.cap>summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:6px;font-size:14px;padding:2px 0}.cap>summary::-webkit-details-marker{display:none}
+.cap>summary::before{content:"▸";color:var(--mut);font-size:13px;width:14px;transition:transform .2s}.cap[open]>summary::before{transform:rotate(90deg)}
+.cap>summary .ct{font-weight:800;font-size:16px}
+.mineRec{background:linear-gradient(135deg,rgba(229,160,13,.07),rgba(124,92,255,.04))}.mineRec:hover{border-color:rgba(229,160,13,.4)}
 .crow.mine{grid-template-columns:86px minmax(0,1fr) 62px auto}.rech{margin-top:4px}
 .cchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.cchip{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--txt,#ddd);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
 .crowdq{margin-left:auto;min-width:140px;flex:0 1 220px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:999px;color:inherit;padding:4px 12px;font-size:12px;outline:none}
@@ -2722,7 +2724,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .crow .kind{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
 .kind.ktv{background:rgba(76,201,240,.18);color:#9fe3ff}.kind.kmv{background:rgba(229,160,13,.18);color:#ffd27a}
 .kind.kan{background:rgba(255,105,180,.16);color:#ffb3da}.kind.kmu{background:rgba(61,220,151,.16);color:#9ff0c9}.kind.kot{background:rgba(255,255,255,.08);color:var(--mut)}
-.crowd summary{display:flex;align-items:center;gap:4px}.crowdx{margin-left:auto;color:var(--mut);padding:0 6px;border-radius:6px;cursor:pointer}.crowdx:hover{background:rgba(255,255,255,.08)}
+.crowdx{margin-left:auto;color:var(--mut);padding:0 6px;border-radius:6px;cursor:pointer}.crowdx:hover{background:rgba(255,255,255,.08)}
 .pane.collapsed>.body{display:none}.pane.collapsed>.ph{border-bottom:0}
 .ph .mv{display:flex;align-items:center;gap:2px;margin-left:auto;opacity:.55;transition:opacity .2s}
 .ph:hover .mv,.ph .mv:focus-within{opacity:1}
@@ -3440,7 +3442,7 @@ function renderDl(d){
   const chips=[["all","All",crowd.length],["kmv","🎬 Movies",cnt.kmv],["ktv","📺 TV",cnt.ktv],["kan","🍥 Anime",cnt.kan],["kmu","🎵 Music",cnt.kmu],["kot","📁 Other",cnt.kot]].filter(c=>c[2]);
   const q=(window._crowdQ||"").toLowerCase().split(/\s+/).filter(Boolean),norm=n=>n.toLowerCase().replace(/[._]+/g," ");
   const flt=crowd.filter(t=>(f=="all"||crowdKind(t.name)[1]==f)&&q.every(w=>norm(t.name).includes(w)||(t.who||"").toLowerCase()==w)),list=flt.slice(0,window._crowdAll||q.length?300:12);
-  html+=`<details class="crowd"${localStorage.crowdOpen?" open":""} ontoggle="localStorage.crowdOpen=this.open?1:''"><summary><span class="ct">👥 On this seedbox</span><span class="muted"> what others are adding${nNew?` · <b>${nNew} new today</b>`:""}${oRun?` · ${oRun} downloading`:""}</span><span class="crowdx" title="Turn this off (you can turn it back on in ⚙ Settings)" onclick="event.preventDefault();event.stopPropagation();localStorage.crowdOff='1';torrents()">✕</span></summary>`+
+  html+=`<details class="cap crowd"${localStorage.crowdOpen?" open":""} ontoggle="localStorage.crowdOpen=this.open?1:''"><summary><span class="ct">👥 On this seedbox</span><span class="muted"> what others are adding${nNew?` · <b>${nNew} new today</b>`:""}${oRun?` · ${oRun} downloading`:""}</span><span class="crowdx" title="Turn this off (you can turn it back on in ⚙ Settings)" onclick="event.preventDefault();event.stopPropagation();localStorage.crowdOff='1';torrents()">✕</span></summary>`+
   `<div class="cchips">${chips.map(c=>`<button class="cchip${f==c[0]?" on":""}" onclick="localStorage.crowdF='${c[0]}';torrents()">${c[1]} <span>${c[2]}</span></button>`).join("")}<input id="crowdq" class="crowdq" placeholder="🔍 Search..." value="${esc(window._crowdQ||"")}" oninput="window._crowdQ=this.value;clearTimeout(window._cqT);window._cqT=setTimeout(torrents,200)" autocomplete="off"></div>`+
   (q.length&&!flt.length?'<div class="muted" style="padding:6px 0">Nothing matches.</div>':"")+
   list.map(t=>{const i=crowd.indexOf(t),k=crowdKind(t.name);const st=t.complete?'<span class="ok">✓ ready</span>':`<span class="dlp">⬇ ${Math.round(t.pct)}%</span>`;
@@ -3453,7 +3455,7 @@ function renderDl(d){
   (flt.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+flt.length}</div>`:"")+`</details>`}
  const recent=d.torrents.filter(t=>t.mine!==false&&t.complete).sort((x,y)=>(y.added||0)-(x.added||0)).slice(0,window._recAll?40:6);
  window._recent=recent;
- if(recent.length){const nMine=d.torrents.filter(t=>t.mine!==false&&t.complete).length;html+=`<details class="mineRec"${localStorage.mineOpen?" open":""} ontoggle="localStorage.mineOpen=this.open?1:''"><summary class="muted">✨ Your own recent downloads (${nMine})</summary>`+recent.map((t,i)=>{const k=crowdKind(t.name),when=t.added?ago(new Date(t.added*1000)):"";
+ if(recent.length){const nMine=d.torrents.filter(t=>t.mine!==false&&t.complete).length;html+=`<details class="cap mineRec"${localStorage.mineOpen?" open":""} ontoggle="localStorage.mineOpen=this.open?1:''"><summary><span class="ct">✨ Your recent downloads</span><span class="muted"> · ${nMine} finished, newest first</span></summary>`+recent.map((t,i)=>{const k=crowdKind(t.name),when=t.added?ago(new Date(t.added*1000)):"";
    return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${inPlex[t.name]?`<span class="ok inp" title="Already in your Plex library">${inPlex[t.name]=="show"?"📺 show in Plex":"🎬 in Plex"}</span>`:'<span class="ok">✓ ready</span>'}`+
    `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in Seedbox files" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
    (t.ftp_path?`<button class="btn sm cget${inPlex[t.name]=="movie"?" dim":""}" title="${inPlex[t.name]=="movie"?"You already have this. Copy it anyway?":"Copy it to your Plex PC"}" onclick="crowdGet(${i},'r')">Get</button>`:"")+`</span></div>`}).join("")+
