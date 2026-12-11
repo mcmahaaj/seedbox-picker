@@ -2626,7 +2626,19 @@ def _plexwatch_restart(reason, kill_first):
     _plexwatch_event("restart", f"Restarted Plex ({reason}).")
 
 
+_PLEXWATCH_CHECKING = threading.Lock()
+
+
 def plexwatch_check():
+    if not _PLEXWATCH_CHECKING.acquire(blocking=False):
+        return  # a check is already running (switch flipped mid-check)
+    try:
+        _plexwatch_check()
+    finally:
+        _PLEXWATCH_CHECKING.release()
+
+
+def _plexwatch_check():
     W = PLEXWATCH
     W["last_check"] = time.time()
     if not plexwatch_enabled():
