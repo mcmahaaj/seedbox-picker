@@ -881,15 +881,17 @@ def _label_others(tors):
         if t.get("mine"):
             continue
         segs = [x for x in (t.get("path") or "").replace("\\", "/").split("/") if x]
-        who, ftp = "", ""
+        who, ftp, item = "", "", ""
         if holder and holder in segs and segs.index(holder) + 1 < len(segs):
             i = segs.index(holder) + 1
             who = segs[i]
             ftp = posixpath.join(parent, *segs[i:-1]) if len(segs) > i + 1 else posixpath.join(parent, who)
+            item = posixpath.join(parent, *segs[i:]) if len(segs) > i + 1 else ""
         elif len(segs) >= 2:
             who = segs[-2]
         t["who"] = _re.sub(r"(?i)[-_ ]?downloads?$", "", who) or who
         t["ftp_dir"] = ftp
+        t["ftp_path"] = item
 
 
 def _own_dirs():
@@ -2620,7 +2622,11 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crow .who{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(124,92,255,.22);color:#cfc3ff;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crow .ok{color:#3ddc97;font-size:12px}.crow .dlp{color:var(--seed2);font-size:12px}
 .btn.sm{padding:3px 10px;font-size:12px}
-.crow{grid-template-columns:48px 86px 1fr auto 62px auto}.crow .who,.crow .kind{justify-self:start}
+.crow{grid-template-columns:48px 86px minmax(0,1fr) 62px auto}.crow .who,.crow .kind{justify-self:start}
+.crow .nm{white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}.crow .cmeta{display:block;font-size:11px}
+.cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
+.cchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.cchip{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--txt,#ddd);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
+.cchip span{color:var(--mut);margin-left:2px}.cchip.on{background:rgba(124,92,255,.25);border-color:#7c5cff;color:#fff}
 .crow .kind{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
 .kind.ktv{background:rgba(76,201,240,.18);color:#9fe3ff}.kind.kmv{background:rgba(229,160,13,.18);color:#ffd27a}
 .kind.kmu{background:rgba(61,220,151,.16);color:#9ff0c9}.kind.kot{background:rgba(255,255,255,.08);color:var(--mut)}
@@ -3289,6 +3295,12 @@ async function sendTorrents(files){
   setTimeout(torrents,1500);
  }catch(e){$("dropmsg").innerHTML=`<div class="warn">${esc(e.message)}</div>`}
 }
+function crowdGet(i){const t=(window._crowd||[])[i];if(!t||!t.ftp_path)return;
+ const k=crowdKind(t.name)[1],want=k=="ktv"?/tv|show|series/i:k=="kmu"?/music/i:k=="kmv"?/movie|film/i:null;
+ const li=want?libs.findIndex(l=>want.test(l.name)):-1;if(li>=0&&libs[li]!==lib)pickLib(li);
+ picked.clear();document.querySelectorAll("#rows input[type=checkbox]").forEach(cb=>{cb.checked=false;const r=cb.closest(".row");if(r)r.classList.remove("sel")});
+ picked.set(t.ftp_path,1);updateGo();if(k=="ktv"&&!$("show").value){const m=t.name.match(/^(.*?)[ ._-]+(S\d{1,2}|Season)/i);if(m){$("show").value=m[1].replace(/[._]+/g," ").trim();showChanged()}}
+ setTimeout(openConfirm,k=="ktv"?600:0)}
 function crowdKind(n){
  if(/\bS\d{1,2}(E\d{1,3})?\b|\bseason[ ._-]?\d|\bcomplete[ ._-]series\b|\b\d{1,2}x\d{2}\b/i.test(n))return["📺 TV","ktv"];
  if(/\b(flac|mp3|320kbps|discography|album)\b/i.test(n))return["🎵 Music","kmu"];
@@ -3306,15 +3318,20 @@ async function torrents(){
    <span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.down_rate?" · "+fmt(t.down_rate)+"/s":""}${t.active?"":" · paused"}</span></span></div>`).join("")+
   (paused.length?`<div class="link" onclick="showPaused=!showPaused;torrents()">${showPaused?"Hide":"Show"} ${paused.length} paused</div>`:"")}
  const crowd=localStorage.crowdOff?[]:d.torrents.filter(t=>t.mine===false).sort((x,y)=>(y.added||0)-(x.added||0)||(x.complete-y.complete));
+ window._crowd=crowd;
  if(crowd.length){const nNew=crowd.filter(t=>t.added&&Date.now()/1000-t.added<86400).length,oRun=crowd.filter(t=>!t.complete&&t.active).length;
-  const list=crowd.slice(0,window._crowdAll?200:12);
+  const f=localStorage.crowdF||"all",cnt={};crowd.forEach(t=>{const k=crowdKind(t.name)[1];cnt[k]=(cnt[k]||0)+1});
+  const chips=[["all","All",crowd.length],["kmv","🎬 Movies",cnt.kmv],["ktv","📺 TV",cnt.ktv],["kmu","🎵 Music",cnt.kmu],["kot","📁 Other",cnt.kot]].filter(c=>c[2]);
+  const flt=crowd.filter(t=>f=="all"||crowdKind(t.name)[1]==f),list=flt.slice(0,window._crowdAll?300:12);
   html+=`<details class="crowd"${localStorage.crowdOpen?" open":""} ontoggle="localStorage.crowdOpen=this.open?1:''"><summary><span class="ct">👥 On this seedbox</span><span class="muted"> what others are adding${nNew?` · <b>${nNew} new today</b>`:""}${oRun?` · ${oRun} downloading`:""}</span><span class="crowdx" title="Turn this off (you can turn it back on in ⚙ Settings)" onclick="event.preventDefault();event.stopPropagation();localStorage.crowdOff='1';torrents()">✕</span></summary>`+
-  list.map(t=>{const st=t.complete?'<span class="ok">✓ ready</span>':`<span class="dlp">⬇ ${Math.round(t.pct)}%</span>`;
+  `<div class="cchips">${chips.map(c=>`<button class="cchip${f==c[0]?" on":""}" onclick="localStorage.crowdF='${c[0]}';torrents()">${c[1]} <span>${c[2]}</span></button>`).join("")}</div>`+
+  list.map(t=>{const i=crowd.indexOf(t),k=crowdKind(t.name);const st=t.complete?'<span class="ok">✓ ready</span>':`<span class="dlp">⬇ ${Math.round(t.pct)}%</span>`;
    const when=t.added?ago(new Date(t.added*1000)):"";
-   const k=crowdKind(t.name);
-   return `<div class="crow"><span class="who" title="Their folder">${esc(t.who||"?")}</span><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}</span><span class="muted">${fmt(t.size)}${when?" · "+when:""}</span>${st}`+
-    (t.ftp_dir?`<button class="btn sm" title="Show it in the seedbox list so you can copy it to Plex" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+`</div>`}).join("")+
-  (crowd.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+crowd.length}</div>`:"")+`</details>`}
+   return `<div class="crow"><span class="who" title="Their folder">${esc(t.who||"?")}</span><span class="kind ${k[1]}">${k[0]}</span>`+
+    `<span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${st}`+
+    `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in the seedbox list" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
+    (t.ftp_path&&t.complete?`<button class="btn sm cget" title="Copy it to your Plex PC" onclick="crowdGet(${i})">Get</button>`:"")+`</span></div>`}).join("")+
+  (flt.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+flt.length}</div>`:"")+`</details>`}
  if(!d.available&&d.error)html+=`<div class="muted">Download progress unavailable: ${esc(d.error)}</div>`;
  $("dlpanel").innerHTML=html;renderRows();hub();
 }
