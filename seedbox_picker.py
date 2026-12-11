@@ -2679,9 +2679,10 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .search select{background:#1a2030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:0 10px}
 .sbtn{background:linear-gradient(90deg,var(--seed),var(--seed2));color:#0b0e14;font-weight:700;border:0;border-radius:12px;padding:0 16px;cursor:pointer}
 #sres{max-height:46vh;overflow:auto;margin-bottom:12px}
-.res{display:grid;grid-template-columns:1fr 70px 62px 74px 64px;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:13px}
+.res{display:grid;grid-template-columns:1fr 70px 62px 74px 150px;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:13px}
 .res:hover{background:#161c2a}
 .res .t{overflow:hidden}.res .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.res .t>div:first-child{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .res .meta{font-size:11px;color:var(--mut)}
 .res .seed{color:var(--ok);font-weight:600;text-align:right;min-width:48px}
 .res .sz{color:var(--mut);text-align:right;min-width:66px}
@@ -2706,7 +2707,8 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crow .ok{color:#3ddc97;font-size:12px}.crow .dlp{color:var(--seed2);font-size:12px}
 .btn.sm{padding:3px 10px;font-size:12px}
 .crow{grid-template-columns:76px 92px minmax(0,1fr) auto auto}.crow .who{max-width:76px}.crow .who,.crow .kind{justify-self:start}
-.hvb{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(229,160,13,.18);color:#ffd27a;margin-right:6px}
+.hvb{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(229,160,13,.18);color:#ffd27a;white-space:nowrap}
+.rget{display:flex;gap:6px;align-items:center;justify-content:flex-end}.rget .get{flex:0 0 64px;width:64px}
 button.get.dim{opacity:.45;filter:saturate(.4)}
 .dd .it.editing{display:flex;gap:8px;align-items:center;cursor:default}.dd .it.editing .nm{flex:0 0 auto;width:auto}.dd .ddnew{flex:1;min-width:0;background:rgba(0,0,0,.3);border:1px solid #e5a00d;border-radius:8px;color:inherit;padding:5px 9px;font-size:13px;outline:none}
 .dd .ddhint{margin-left:auto;font-size:11px}
@@ -2759,9 +2761,9 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .pills button.on{background:#2a2350;color:var(--txt);box-shadow:inset 0 0 0 1px var(--seed)}
 .res .grab{color:var(--seed2);text-align:right;min-width:44px;font-size:12px}
 .rank{font-weight:800;color:#4b5468;width:22px;text-align:right;font-size:13px}
-.res.ranked{grid-template-columns:22px 1fr 70px 62px 74px 64px}
-.reshead{display:grid;grid-template-columns:1fr 70px 62px 74px 64px;gap:10px;padding:4px 10px;font-size:11px;color:var(--mut);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
-.reshead.ranked{grid-template-columns:22px 1fr 70px 62px 74px 64px}
+.res.ranked{grid-template-columns:22px 1fr 70px 62px 74px 150px}
+.reshead{display:grid;grid-template-columns:1fr 70px 62px 74px 150px;gap:10px;padding:4px 10px;font-size:11px;color:var(--mut);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
+.reshead.ranked{grid-template-columns:22px 1fr 70px 62px 74px 150px}
 .reshead span{cursor:pointer;text-align:right;user-select:none;white-space:nowrap}.reshead span:hover{color:var(--txt)}.reshead span.on{color:var(--seed2);font-weight:700}
 .reshead span.l{text-align:left;cursor:default}
 .res .age{font-size:11px;color:var(--mut)}
@@ -2777,7 +2779,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
  .pills{overflow-x:auto;max-width:100%}.pills button{white-space:nowrap;padding:6px 10px}
  .cat{min-width:54px}.cat .o{width:42px;height:42px;font-size:20px}
  .search{flex-wrap:wrap}.search .qbox{flex:1 1 100%}.search select{flex:1;height:40px}.search .sbtn{flex:1;height:40px}
- .res,.res.ranked{grid-template-columns:1fr auto 58px;gap:8px;padding:9px 6px}
+ .res,.res.ranked{grid-template-columns:1fr auto auto;gap:8px;padding:9px 6px}
  .res .sz,.res .grab,.res .rank{display:none}
  .reshead,.reshead.ranked{grid-template-columns:1fr 70px 58px}.reshead span:not(.l):not(:last-child){display:none}.reshead.ranked span.l:first-child{display:none}
  .reshead span[onclick*=seeders]{display:block!important}
@@ -3101,9 +3103,9 @@ function sortRes(k){if(k==resSort)resDir=-resDir;else resDir=1;resSort=k;if(brow
 function showResults(list,ranked,note,keep){if(!keep&&browsing){resSort=bsort;resDir=1}resRanked=ranked;resNote=note||"";const cmp=RSORT[resSort]||RSORT.seeders;list=[...list].sort((a,b)=>cmp(a,b)*resDir);lastResults=list;
  const hd=[["size","Size"],["seeders","▲ Seeds"],["grabs","⤓ Snatched"]].map(([k,n])=>`<span class="${resSort==k?"on":""}" onclick="sortRes('${k}')" title="Click again to reverse">${n}${resSort==k?(resDir>0?" ▼":" ▲"):""}</span>`).join("");
  $("sres").innerHTML=(note?`<div class="muted" style="padding:6px 10px">${esc(note)}</div>`:"")+(list.length?`<div class="reshead ${ranked?"ranked":""}">${ranked?"<span class='l'>#</span>":""}<span class="l" style="cursor:pointer" onclick="sortRes('new')">${resSort=="new"?`<b style='color:var(--seed2)'>${resDir>0?"Newest first":"Oldest first"}</b>`:"Name · age"}</span>${hd}<span></span></div>`:"")+(list.length?list.map((r,i)=>`<div class="res ${ranked?"ranked":""}">${ranked?`<span class="rank">${i+1}</span>`:""}<div class="t"><div title="${esc(r.title)}">${qual(r.title)}${esc(r.title)}</div>
-   <div class="meta">${inPlex[r.title]?`<span class="hvb" title="${inPlex[r.title]=="show"?"This show is already in Plex (check you have these episodes)":"Already in your Plex library"}">${inPlex[r.title]=="show"?"📺 Show in Plex":"🎬 Have it"}</span>`:""}<span class="ix">${esc(r.indexer)}</span>${esc(r.cats.filter(Boolean).join(" · "))}${r.date?" · "+ago(r.date):""}</div></div>
+   <div class="meta"><span class="ix">${esc(r.indexer)}</span>${esc(r.cats.filter(Boolean).join(" · "))}${r.date?" · "+ago(r.date):""}</div></div>
    <span class="sz">${fmt(r.size)}</span><span class="seed" title="seeders / leechers">▲${r.seeders}</span><span class="grab" title="times snatched">⤓${r.grabs||0}</span>
-   <button class="get${inPlex[r.title]=="movie"?" dim":""}" id="get${i}" onclick="grab(${i})" ${inPlex[r.title]=="movie"?'title="You already have this. Get it anyway?"':""}>Get</button></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
+   <span class="rget">${inPlex[r.title]?`<span class="hvb" title="${inPlex[r.title]=="show"?"This show is already in Plex (check you have these episodes)":"Already in your Plex library"}">${inPlex[r.title]=="show"?"📺 Show in Plex":"🎬 Have it"}</span>`:""}<button class="get${inPlex[r.title]=="movie"?" dim":""}" id="get${i}" onclick="grab(${i})" ${inPlex[r.title]=="movie"?'title="You already have this. Get it anyway?"':""}>Get</button></span></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
  qClearShow();checkInPlex(list.map(r=>r.title))}
 function qClearShow(){$("qclear").style.display=($("q").value||!browsing)?"block":"none"}
 function clearSearch(){$("q").value="";lastResults=[];loadBrowse();qClearShow();$("q").focus()}
