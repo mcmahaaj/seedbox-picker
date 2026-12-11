@@ -7,6 +7,14 @@
   <a href="https://github.com/mcmahaaj/seedbox-picker/archive/refs/heads/main.zip"><b>⬇ Download Seedbox Picker (ZIP)</b></a>
 </p>
 
+> **New here? You don't need a GitHub account.** Three steps, on the Windows PC that runs Plex:
+>
+> 1. Click **[⬇ Download Seedbox Picker](https://github.com/mcmahaaj/seedbox-picker/archive/refs/heads/main.zip)**. A ZIP file lands in your Downloads folder.
+> 2. Right-click the ZIP, choose **Extract All…**, and extract it to `C:\SeedboxPicker`.
+> 3. Open that folder and double-click **start.bat**. Your browser opens and Pix walks you through the rest.
+>
+> Ignore the rest of this page (and the green **Code** button) unless you're curious. Stuck? See [If something goes wrong](#if-something-goes-wrong).
+
 Seedbox Picker is a small web app for the Windows PC that runs Plex. You pick finished
 downloads on your seedbox, and it copies **only those** into the right Plex folder.
 Nothing is synced, and nothing you didn't choose gets copied. You use it from any browser
