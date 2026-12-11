@@ -1821,11 +1821,36 @@ def api_wantlist():
 _INPLEX_CACHE = {}
 
 
+_INPLEX_BUILDING = set()
+_INPLEX_LOCK = threading.Lock()
+
+
 def _have_index(kind):
-    """Library folders + Plex's own list for this kind, cached for 5 minutes."""
+    """Library folders + Plex's own list for this kind. Built in the background (scanning big drives
+    can take a while) and refreshed every 10 minutes; returns None until the first build is done."""
     c = _INPLEX_CACHE.get(kind)
-    if c and time.time() - c[0] < 300:
-        return c[1]
+    fresh = c and time.time() - c[0] < 600
+    if not fresh:
+        with _INPLEX_LOCK:
+            start = kind not in _INPLEX_BUILDING
+            _INPLEX_BUILDING.add(kind)
+        if start:
+            threading.Thread(target=_build_have_index, args=(kind,), daemon=True).start()
+    return c[1] if c else None
+
+
+def _build_have_index(kind):
+    try:
+        _INPLEX_CACHE[kind] = (time.time(), _scan_have_index(kind))
+    except Exception as ex:
+        print(f"[in plex] couldn't read the {kind} library: {ex}")
+        _INPLEX_CACHE[kind] = (time.time() - 480, {})  # try again in ~2 minutes
+    finally:
+        with _INPLEX_LOCK:
+            _INPLEX_BUILDING.discard(kind)
+
+
+def _scan_have_index(kind):
     idx, _ = _library_index({"movie"} if kind == "movie" else {"tv", "anime"})
     try:
         pidx, _ = _plex_index(kind)
@@ -1833,7 +1858,6 @@ def _have_index(kind):
         pidx = None
     for k, ys in (pidx or {}).items():
         idx.setdefault(k, set()).update(ys)
-    _INPLEX_CACHE[kind] = (time.time(), idx)
     return idx
 
 
@@ -1848,10 +1872,13 @@ def api_inplex():
     """Which of these seedbox names are already in Plex? Movies by title+year; TV by show name."""
     names = (request.get_json(force=True) or {}).get("names") or []
     out = {}
+    mv, tvi = _have_index("movie"), _have_index("tv")
+    if mv is None or tvi is None:
+        return jsonify(have={}, pending=True)
     for n in names[:400]:
         tv = _TV_RE.match(n) or _ANIME_RE.match(n)
         if tv:
-            idx = _have_index("tv")
+            idx = tvi
             k = _key(tv.group(1).replace(".", " ").replace("_", " "))
             k = _re.sub(r"(19|20)\d{2}$", "", k) if k not in idx else k
             out[n] = "show" if k and k in idx else ""
@@ -1861,7 +1888,7 @@ def api_inplex():
         if not k:
             out[n] = ""
             continue
-        idx = _have_index("movie")
+        idx = mv
         ys = idx.get(k)
         ok = bool(ys) and (y is None or None in ys or any(abs(y - x) <= 1 for x in ys if x))
         if not ok and len(k) >= 6:
@@ -3354,7 +3381,8 @@ function renderRows(){
 let inPlex={},inPlexAsked=new Set();
 async function checkInPlex(extra){const names=(extra||(lastEntries||[]).map(e=>e.name)).filter(n=>!inPlexAsked.has(n)&&!/^\./.test(n));if(!names.length)return;
  names.forEach(n=>inPlexAsked.add(n));
- try{const d=await api("/api/inplex",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names})});Object.assign(inPlex,d.have);
+ try{const d=await api("/api/inplex",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names})});if(d.pending){names.forEach(n=>inPlexAsked.delete(n));clearTimeout(window._inpT);window._inpT=setTimeout(()=>{checkInPlex();if(window._lastTorD)checkInPlex(window._lastTorD.torrents.filter(t=>t.complete).map(t=>t.name).slice(0,80))},4000);return}
+  Object.assign(inPlex,d.have);
   if(Object.values(d.have).some(Boolean)){renderRows();if(window._lastTorD)renderDl(window._lastTorD)}}catch(e){names.forEach(n=>inPlexAsked.delete(n))}}
 async function getOne(path){
  picked.clear();picked.set(path,1);renderRows();
