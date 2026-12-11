@@ -3065,6 +3065,9 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 @keyframes tailw{50%{transform:rotate(-10deg)}}
 @keyframes catbob{50%{transform:translateY(-3px) rotate(var(--tilt,0deg))}}
 body{overflow-x:clip}
+.housecats{position:fixed;left:0;right:0;bottom:46px;margin:0;z-index:20}
+.beastbar{position:fixed;left:0;right:0;bottom:10px;margin:0!important;z-index:21;pointer-events:none}.beastbtn{pointer-events:auto;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+body{padding-bottom:60px}body.catsout{padding-bottom:230px}
 @media (prefers-reduced-motion:reduce){.housecats .cat{transition:none}.housecats .cat.hop{animation:none}.housecats .pose,.housecats .zz{animation:none!important;transition:none}}
 </style></head><body>
 <div class="top"><button class="btn" style="position:absolute;right:18px;top:16px" onclick="openSettings()">⚙ Settings</button><h1><span class="s">☁ Seedbox</span> &nbsp;➜&nbsp; <span class="p">🖥 Plex PC</span></h1></div>
@@ -3785,15 +3788,15 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
  /* unleash: trot in from the left edge; put away: stand up and trot off the right edge */
  function label(on){btn.textContent=on?"🧺 Put them away":"🐾 Unleash the beasts"}
  function setOut(on,quiet){try{localStorage.catsOn=on?"1":"0"}catch(e){}if(on||quiet)label(on);
-  if(on){leaving=false;box.classList.remove("off");wake();tx=null;
+  if(on){leaving=false;box.classList.remove("off");document.body.classList.add("catsout");wake();tx=null;
    if(quiet){snap(W()/2);cats.forEach((c,i)=>{P(c,"lie");sched(()=>c.classList.add("sleep"),400+i*500)});return}
    const off=-box.getBoundingClientRect().left-140;cats.forEach((c,i)=>{c.style.transition="none";c.style.left=(off-i*60)+"px";P(c,"stand");face(c,true)});void box.offsetWidth;
    cats.forEach((c,i)=>go(c,W()/2+gap[i],1500,60+(2-i)*220));sched(()=>acts.meow(cats[1]),2100);busyUntil=Date.now()+7000;return}
-  if(quiet){box.classList.add("off");return}
+  if(quiet){box.classList.add("off");document.body.classList.remove("catsout");return}
   leaving=true;btn.disabled=true;const far=window.innerWidth-box.getBoundingClientRect().left+40;
   cats.slice().sort((a,b)=>X(b)-X(a)).forEach((c,i)=>sched(()=>{clear(c);P(c,"stand");face(c,true);c.classList.add("run");
    c.style.transition="left 1500ms cubic-bezier(.5,0,.8,.6)";c.style.left=far+"px"},150+i*260));
-  sched(()=>{box.classList.add("off");leaving=false;btn.disabled=false;label(false);cats.forEach(c=>{clear(c);P(c,"lie")})},2400)}
+  sched(()=>{box.classList.add("off");document.body.classList.remove("catsout");leaving=false;btn.disabled=false;label(false);cats.forEach(c=>{clear(c);P(c,"lie")})},2400)}
  btn.addEventListener("click",e=>{e.stopPropagation();if(!leaving)setOut(box.classList.contains("off"))});
  setOut(localStorage.catsOn==="1",true);
  window.addEventListener("resize",()=>out()&&snap(tx==null?W()/2:tx));
