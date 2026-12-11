@@ -2802,7 +2802,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .qbox input{padding-right:38px!important}
 #qclear{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:26px;height:26px;border-radius:50%;border:0;background:#253047;color:var(--txt);cursor:pointer;display:none;font-size:13px}
 #qclear:hover{background:var(--warn);color:#111}
-.ver{position:fixed;left:14px;bottom:10px;font-size:11px;color:#4b5468}
+.ver{position:fixed;left:12px;bottom:10px;z-index:30;font-size:11.5px;font-weight:600;color:#c9d2e3;background:rgba(16,20,30,.92);border:1px solid #2c3550;border-radius:999px;padding:4px 11px;box-shadow:0 4px 14px rgba(0,0,0,.4);backdrop-filter:blur(6px);letter-spacing:.2px}
 .row .dt{text-align:right;color:var(--mut);font-size:12px}
 .sorthead{display:grid;grid-template-columns:30px minmax(0,1fr) 72px 84px 150px;gap:8px;padding:6px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);background:#141a26;position:sticky;top:0;z-index:1}
 .sorthead span{cursor:pointer;user-select:none}.sorthead span:hover{color:var(--txt)}
