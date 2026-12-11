@@ -31,7 +31,8 @@
   },
   "plex": {
     "url": "http://127.0.0.1:32400",
-    "token": ""
+    "token": "",
+    "watchdog": true
   },
   "listen_host": "0.0.0.0",
   "listen_port": 8765,

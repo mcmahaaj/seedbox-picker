@@ -22,6 +22,7 @@ at home, including your phone.
 - **Want list:** paste a Letterboxd or IMDb list to see what you don't have yet.
 - **Your layout:** drag the ⠿ handle (or tap ↑ ↓) to stack the left panels in the order you like.
 - **Updates itself:** a glowing button appears when there's a new version.
+- **Keeps Plex running:** if Plex Media Server crashes, closes or freezes, it starts it again by itself (switch it off in ⚙ Settings).
 
 **Safe by design:** it never deletes or changes anything on your seedbox, never overwrites
 anything on your PC (files that already exist are skipped), only copies into the folders you

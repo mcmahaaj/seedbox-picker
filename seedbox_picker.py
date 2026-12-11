@@ -2468,6 +2468,253 @@ def api_settings_set():
 
 
 # --------------------------------------------------------------------------
+# Plex watchdog: if Plex Media Server on this PC crashes, quits or freezes,
+# start it again. Windows only. On/off in ⚙ Settings (config: plex.watchdog).
+# --------------------------------------------------------------------------
+
+PLEX_EXE = "Plex Media Server.exe"
+PLEXWATCH_PATH = os.path.join(APP_DIR, "plex_watchdog.json")
+PLEXWATCH_EVERY = 60          # seconds between checks
+PLEXWATCH_DOWN_CHECKS = 2     # Plex not running for this many checks in a row -> start it
+PLEXWATCH_HUNG_CHECKS = 5     # running but not answering this many checks in a row -> restart it
+PLEXWATCH_MAX_PER_HOUR = 3    # then stop trying and say so, instead of looping
+PLEXWATCH = {"state": "starting", "msg": "Checking Plex...", "last_check": 0, "down": 0, "hung": 0,
+             "paused_until": 0}
+_PLEXWATCH_LOCK = threading.Lock()
+
+
+def _plexwatch_load():
+    try:
+        with open(PLEXWATCH_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    except Exception:
+        return {"events": [], "exe": ""}
+
+
+def _plexwatch_save(d):
+    d["events"] = d.get("events", [])[-30:]
+    try:
+        with open(PLEXWATCH_PATH + ".tmp", "w", encoding="utf-8") as f:
+            json.dump(d, f, indent=1)
+        os.replace(PLEXWATCH_PATH + ".tmp", PLEXWATCH_PATH)
+    except Exception as ex:
+        print(f"[plex watchdog] couldn't save its log: {ex}")
+
+
+def _plexwatch_event(kind, msg):
+    print(f"[plex watchdog] {msg}")
+    with _PLEXWATCH_LOCK:
+        d = _plexwatch_load()
+        d.setdefault("events", []).append({"t": time.time(), "kind": kind, "msg": msg})
+        _plexwatch_save(d)
+
+
+def plexwatch_enabled():
+    w = (CFG.get("plex") or {}).get("watchdog")
+    return True if w is None else bool(w)  # on unless switched off
+
+
+def _plex_is_local():
+    url = ((CFG.get("plex") or {}).get("url") or "http://127.0.0.1:32400").lower()
+    host = urllib.parse.urlparse(url).hostname or ""
+    return host in ("127.0.0.1", "localhost", "::1", "") or host == (os.environ.get("COMPUTERNAME") or "").lower()
+
+
+def _tasklist():
+    """Names of running programs (lower case)."""
+    r = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True, timeout=30,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    return {line.split('","')[0].strip('"').lower() for line in r.stdout.splitlines() if line.startswith('"')}
+
+
+def _plex_updating(names):
+    """Plex's own updater/installer is running: leave Plex alone while it swaps versions."""
+    return any(n.startswith("plexmediaserver-") or n in ("plex update service.exe", "plexupdater.exe")
+               or (n.startswith("plex") and "install" in n) for n in names)
+
+
+def _plex_answers():
+    base = ((CFG.get("plex") or {}).get("url") or "http://127.0.0.1:32400").rstrip("/")
+    try:  # /identity answers without a sign-in token
+        with urllib.request.urlopen(base + "/identity", timeout=15) as r:
+            return r.status == 200
+    except urllib.error.HTTPError as ex:
+        return ex.code < 500  # it answered, just not with 200
+    except Exception:
+        return False
+
+
+def _plex_running_path():
+    """Where the running Plex Media Server.exe lives (remembered so we can start it later)."""
+    try:
+        r = subprocess.run(["powershell", "-NoProfile", "-Command",
+                            "(Get-Process -Name 'Plex Media Server' -ErrorAction SilentlyContinue | Select-Object -First 1).Path"],
+                           capture_output=True, text=True, timeout=30,
+                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        p = r.stdout.strip()
+        return p if p.lower().endswith(".exe") and os.path.exists(p) else ""
+    except Exception:
+        return ""
+
+
+def plex_exe_path():
+    p = ((CFG.get("plex") or {}).get("exe_path") or "").strip()
+    if p and os.path.exists(p):
+        return p
+    p = _plexwatch_load().get("exe") or ""
+    if p and os.path.exists(p):
+        return p
+    cands = []
+    try:
+        import winreg
+        for hive, key in ((winreg.HKEY_CURRENT_USER, r"Software\Plex, Inc.\Plex Media Server"),
+                          (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Plex, Inc.\Plex Media Server"),
+                          (winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\WOW6432Node\Plex, Inc.\Plex Media Server")):
+            try:
+                with winreg.OpenKey(hive, key) as k:
+                    cands.append(os.path.join(winreg.QueryValueEx(k, "InstallFolder")[0], PLEX_EXE))
+            except OSError:
+                pass
+    except ImportError:
+        pass
+    for env in ("ProgramFiles", "ProgramFiles(x86)", "ProgramW6432"):
+        if os.environ.get(env):
+            cands.append(os.path.join(os.environ[env], "Plex", "Plex Media Server", PLEX_EXE))
+    return next((c for c in cands if os.path.exists(c)), "")
+
+
+def plex_start(exe):
+    flags = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP: outlives this app
+    subprocess.Popen([exe], cwd=os.path.dirname(exe), creationflags=flags, close_fds=True)
+
+
+def plex_kill():
+    subprocess.run(["taskkill", "/IM", PLEX_EXE, "/T", "/F"], capture_output=True, timeout=60,
+                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _plexwatch_restart(reason, kill_first):
+    W = PLEXWATCH
+    recent = [e for e in _plexwatch_load().get("events", [])
+              if e.get("kind") == "restart" and e.get("t", 0) > time.time() - 3600]
+    if len(recent) >= PLEXWATCH_MAX_PER_HOUR:
+        W.update(state="gave_up", paused_until=time.time() + 3600,
+                 msg=f"Plex keeps stopping: restarted it {len(recent)} times in the last hour. "
+                     "Pausing for an hour; check Plex on the PC.")
+        _plexwatch_event("gave_up", W["msg"])
+        return
+    exe = plex_exe_path()
+    if not exe:
+        W.update(state="error", msg="Plex stopped, but Plex Media Server.exe wasn't found on this PC. "
+                                    "Set plex.exe_path in config.json.")
+        if not any(e.get("kind") == "no_exe" for e in _plexwatch_load().get("events", [])[-3:]):
+            _plexwatch_event("no_exe", W["msg"])
+        return
+    try:
+        if kill_first:
+            plex_kill()
+            time.sleep(5)
+        plex_start(exe)
+    except Exception as ex:
+        W.update(state="error", msg=f"Couldn't start Plex: {ex}")
+        _plexwatch_event("error", W["msg"])
+        return
+    W.update(state="restarting", msg="Plex was restarted, waiting for it to come back...", down=0, hung=0)
+    _plexwatch_event("restart", f"Restarted Plex ({reason}).")
+
+
+def plexwatch_check():
+    W = PLEXWATCH
+    W["last_check"] = time.time()
+    if not plexwatch_enabled():
+        W.update(state="off", msg="Off: Plex won't be restarted automatically.", down=0, hung=0)
+        return
+    if W["paused_until"] > time.time():
+        return
+    names = _tasklist()
+    running = PLEX_EXE.lower() in names
+    if not running and _plex_updating(names):
+        W.update(state="updating", msg="Plex is installing an update; leaving it alone.", down=0, hung=0)
+        return
+    if running and _plex_answers():
+        if W["state"] in ("restarting", "gave_up", "error") and W.get("was_down"):
+            _plexwatch_event("back", "Plex is answering again.")
+        W.update(state="ok", msg="Plex is running.", down=0, hung=0, was_down=False)
+        with _PLEXWATCH_LOCK:
+            d = _plexwatch_load()
+            if not d.get("exe") or not os.path.exists(d["exe"]):
+                p = _plex_running_path()
+                if p:
+                    d["exe"] = p
+                    _plexwatch_save(d)
+        return
+    W["was_down"] = True
+    if not running:
+        W["hung"] = 0
+        W["down"] += 1
+        W.update(state="down", msg="Plex isn't running.")
+        if W["down"] >= PLEXWATCH_DOWN_CHECKS:
+            _plexwatch_restart("it had stopped", kill_first=False)
+    else:
+        W["down"] = 0
+        W["hung"] += 1
+        W.update(state="hung", msg=f"Plex is running but not answering ({W['hung']} check(s) in a row).")
+        if W["hung"] >= PLEXWATCH_HUNG_CHECKS:
+            _plexwatch_restart("it was frozen, not answering for ~5 minutes", kill_first=True)
+
+
+def plexwatch_loop():
+    time.sleep(20)  # let Windows finish starting things after boot
+    while True:
+        try:
+            plexwatch_check()
+        except Exception as ex:
+            PLEXWATCH.update(state="error", msg=f"Watchdog check failed: {ex}")
+            print(f"[plex watchdog] check failed: {ex}")
+        time.sleep(PLEXWATCH_EVERY)
+
+
+def plexwatch_start():
+    if not IS_WINDOWS:
+        PLEXWATCH.update(state="unsupported", msg="Only works when this app runs on Windows.")
+        return
+    if not _plex_is_local():
+        PLEXWATCH.update(state="unsupported", msg="Plex isn't on this PC (plex.url points elsewhere).")
+        return
+    threading.Thread(target=plexwatch_loop, daemon=True).start()
+
+
+@app.get("/api/plexwatch")
+def api_plexwatch():
+    W = PLEXWATCH
+    ev = _plexwatch_load().get("events", [])[-10:][::-1]
+    return jsonify(enabled=plexwatch_enabled(), state=W["state"], msg=W["msg"], last_check=W["last_check"],
+                   events=ev, exe=plex_exe_path() if IS_WINDOWS else "")
+
+
+@app.post("/api/plexwatch")
+def api_plexwatch_set():
+    on = bool((request.get_json(force=True) or {}).get("enabled"))
+    with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    raw.setdefault("plex", {})["watchdog"] = on
+    shutil.copy2(CONFIG_PATH, CONFIG_PATH + ".bak")
+    with open(CONFIG_PATH + ".tmp", "w", encoding="utf-8") as f:
+        json.dump(raw, f, indent=2)
+    os.replace(CONFIG_PATH + ".tmp", CONFIG_PATH)
+    CFG.setdefault("plex", {})["watchdog"] = on
+    PLEXWATCH["paused_until"] = 0
+    if on and PLEXWATCH["state"] in ("off", "gave_up"):
+        PLEXWATCH.update(state="starting", msg="Checking Plex...")
+    _plexwatch_event("on" if on else "off", "Auto-restart turned " + ("on." if on else "off."))
+    if on and PLEXWATCH["state"] != "unsupported":
+        threading.Thread(target=plexwatch_check, daemon=True).start()
+    elif not on:
+        PLEXWATCH.update(state="off", msg="Off: Plex won't be restarted automatically.")
+    return api_plexwatch()
+
+
+# --------------------------------------------------------------------------
 # One-click Prowlarr: find it on this PC (and read its API key), or install it
 # --------------------------------------------------------------------------
 
@@ -3174,6 +3421,10 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  <div class="lbl">📥 Seedbox download folder per library</div>
  <div class="muted" style="margin-bottom:6px">Where Get and dropped torrents save on the seedbox (e.g. /files/Downloads/Movies). Empty = your torrent app's default.</div>
  <div id="s_dirs"></div>
+ <div class="lbl">🛟 Keep Plex running</div>
+ <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="pw_on" onchange="setPlexWatch(this.checked)" style="accent-color:var(--plex)"> Restart Plex Media Server by itself if it crashes, closes or freezes</label>
+ <div id="pw_stat" class="muted" style="margin:6px 0 2px"></div>
+ <div id="pw_log" class="muted" style="font-size:12px"></div>
  <div class="lbl">✨ Automatic updates</div>
  <div class="muted" style="margin-bottom:6px">Update source (Claude will tell you what to put here)</div>
  <input id="s_upd" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
@@ -3411,8 +3662,13 @@ async function openSettings(){$("crowdon").checked=!localStorage.crowdOff;
  const s=await api("/api/settings");$("s_url").value=s.prowlarr_url;$("s_key").value="";$("s_upd").value=s.update_source;
  let opts="";try{const f=await api("/api/seedbox_folders");opts=f.folders.map(p=>`<option value="${esc(p)}">`).join("")}catch(e){}
  $("s_dirs").innerHTML=`<datalist id="sfolders">${opts}</datalist>`+Object.entries(s.seedbox_dirs).map(([n,d])=>`<div style="display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;margin:4px 0"><span>${libEmoji(n)} ${esc(n)}</span><input class="sdir" list="sfolders" data-n="${esc(n)}" value="${esc(d)}" placeholder="/files/..." style="padding:8px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)"></div>`).join("");
- $("s_has").innerHTML=s.has_key?'<span class="ok">(saved ✓)</span>':"";$("s_msg").innerHTML="";$("smodal").classList.add("show");pxPoll(true);
+ loadPlexWatch();$("s_has").innerHTML=s.has_key?'<span class="ok">(saved ✓)</span>':"";$("s_msg").innerHTML="";$("smodal").classList.add("show");pxPoll(true);
 }
+function showPlexWatch(w){const dot={ok:"🟢",off:"⚪",down:"🔴",hung:"🟠",restarting:"🟡",updating:"🔵",gave_up:"🔴",error:"🔴",unsupported:"⚪",starting:"⚪"}[w.state]||"⚪";
+ $("pw_on").checked=w.enabled;$("pw_on").disabled=w.state=="unsupported";$("pw_stat").innerHTML=`${dot} ${esc(w.msg)}`;
+ $("pw_log").innerHTML=w.events.length?"Recent: "+w.events.slice(0,5).map(e=>`<div>${esc(new Date(e.t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}: ${esc(e.msg)}</div>`).join(""):""}
+async function loadPlexWatch(){try{showPlexWatch(await api("/api/plexwatch"))}catch(e){$("pw_stat").textContent=""}}
+async function setPlexWatch(on){try{showPlexWatch(await api("/api/plexwatch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:on})}));setTimeout(loadPlexWatch,4000)}catch(e){$("pw_stat").innerHTML=`<span class="warn">${esc(e.message)}</span>`}}
 async function saveSettings(){
  $("s_msg").innerHTML='<span class="muted">Saving...</span>';
  try{const r=await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prowlarr_url:$("s_url").value,prowlarr_api_key:$("s_key").value,update_source:$("s_upd").value,seedbox_dirs:Object.fromEntries([...document.querySelectorAll(".sdir")].map(i=>[i.dataset.n,i.value]))})});
@@ -4608,6 +4864,7 @@ def main():
         _browse_refresh_bg("movies", 1.0)
         for c in ("movies", "tv"):
             _have_index("movie" if c == "movies" else "tv")
+    plexwatch_start()  # restarts Plex Media Server if it crashes or stops (⚙ Settings to turn off)
     from waitress import serve  # production-grade server that works well on Windows
 
     serve(app, host=CFG["listen_host"], port=port, threads=8)
