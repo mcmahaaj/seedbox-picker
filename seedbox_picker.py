@@ -2708,6 +2708,8 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crow{grid-template-columns:76px 92px minmax(0,1fr) auto auto}.crow .who{max-width:76px}.crow .who,.crow .kind{justify-self:start}
 .hvb{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(229,160,13,.18);color:#ffd27a;margin-right:6px}
 button.get.dim{opacity:.45;filter:saturate(.4)}
+.dd .it.editing{display:flex;gap:8px;align-items:center;cursor:default}.dd .it.editing .nm{flex:0 0 auto;width:auto}.dd .ddnew{flex:1;min-width:0;background:rgba(0,0,0,.3);border:1px solid #e5a00d;border-radius:8px;color:inherit;padding:5px 9px;font-size:13px;outline:none}
+.dd .ddhint{margin-left:auto;font-size:11px}
 .btn.cget.dim{opacity:.45;filter:saturate(.4)}.row .rx{display:flex;gap:6px;align-items:center;justify-content:flex-end}.row .rx .badge{white-space:nowrap}.rowget{padding:1px 9px!important;font-size:11px!important;vertical-align:middle}.badge.inplex{background:rgba(229,160,13,.16);color:#ffd27a}.inp{color:#ffd27a!important}
 .crow .nm{white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}.crow .cmeta{display:block;font-size:11px}
 .cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
@@ -3320,14 +3322,22 @@ function renderDD(){const tv=isTvLib(),q=$("show").value.trim(),ql=q.toLowerCase
     for(const x of ss)h+=`<div class="it se ${$("show").value==n&&$("season").value==x?"on":""}" data-a="season" data-n="${esc(n)}" data-s="${esc(x)}"><span class="nm">📂 ${esc(x)}</span></div>`;
     const nums=ss.map(seasonNum).filter(v=>v!=null),ps=pickedSeason();
     const next=ps&&!nums.includes(ps)?ps:(nums.length?Math.max(...nums)+1:1),nm=seasonName(next,new Set(ss));
-    h+=`<div class="it se new" data-a="newseason" data-n="${esc(n)}" data-s="${esc(nm)}"><span class="nm">＋ New folder “${esc(nm)}”</span></div>`}}}
+    h+=`<div class="it se new" data-a="newseason" data-n="${esc(n)}" data-s="${esc(nm)}"><span class="nm">＋ Add a folder…</span><span class="muted ddhint">type its name</span></div>`}}}
  ddEl().innerHTML=h;
  ddEl().querySelectorAll(".it[data-a]").forEach(el=>el.onclick=()=>ddPick(el))}
 async function ddPick(el){const a=el.dataset.a,n=el.dataset.n,tv=isTvLib();
  if(a=="newshow"){closeDD();$("season").value="";await loadSeasons();if(tv){const ps=pickedSeason();if(ps)$("season").value=seasonName(ps,new Set())}showDest();return}
  if(a=="show"){$("show").value=n;if(!tv){closeDD();loadSeasons();return}
   if(ddOpenShow==n){ddOpenShow="";renderDD();return}ddOpenShow=n;$("season").value="";renderDD();await ddLoadSeasons(n);await loadSeasons();renderDD();return}
- if(a=="season"||a=="newseason"){$("show").value=n;await loadSeasons();$("season").value=el.dataset.s;closeDD();showDest()}}
+ if(a=="newseason"){
+  el.dataset.a="";el.onclick=null;el.classList.add("editing");
+  el.innerHTML=`<span class="nm">＋</span><input class="ddnew" value="${esc(el.dataset.s)}" placeholder="Folder name, e.g. Season 06" autocomplete="off"><button class="btn sm cget" type="button">Add</button>`;
+  const inp=el.querySelector("input"),ok=async()=>{const v=inp.value.trim().replace(/[\\/:*?"<>|]+/g," ").trim();if(!v){inp.focus();return}
+   $("show").value=n;await loadSeasons();$("season").value=v;closeDD();showDest()};
+  inp.onkeydown=e=>{e.stopPropagation();if(e.key=="Enter"){e.preventDefault();ok()}else if(e.key=="Escape"){renderDD();$("show").focus()}};
+  el.querySelector("button").onclick=e=>{e.stopPropagation();ok()};
+  inp.focus();inp.select();return}
+ if(a=="season"){$("show").value=n;await loadSeasons();$("season").value=el.dataset.s;closeDD();showDest()}}
 function ddKey(e){const its=[...ddEl().querySelectorAll(".it[data-a]")];if(e.key=="Escape"){closeDD();return}
  if(!its.length)return;if(e.key=="ArrowDown"||e.key=="ArrowUp"){e.preventDefault();if(!ddEl().classList.contains("show"))openDD();ddKb=(ddKb+(e.key=="ArrowDown"?1:-1)+its.length)%its.length;its.forEach((x,i)=>x.classList.toggle("kb",i==ddKb));its[ddKb].scrollIntoView({block:"nearest"})}
  else if(e.key=="Enter"&&ddKb>=0){e.preventDefault();ddPick(its[ddKb])}}
