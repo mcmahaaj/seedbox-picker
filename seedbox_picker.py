@@ -858,7 +858,10 @@ def api_torrents():
         p = "/" + (t.get("path") or "").replace("\\", "/").strip("/") + "/"
         t["mine"] = (not own or any(d in p for d in own) or t["name"].lower() in mine_names)
         out.append(t)
-    _label_others(out)
+    try:
+        _label_others(out)
+    except Exception as ex:
+        print(f"[seedbox feed] couldn't label other downloads: {ex}")
     return jsonify(available=torrents is not None, error=err, torrents=out, waiting=waiting, own_known=bool(own))
 
 
@@ -2925,7 +2928,7 @@ async function init(){
   d.ondrop=e=>{if(window._dragPane)return;e.preventDefault();d.classList.remove("over");sendTorrents(e.dataTransfer.files)}}
  torrents();setInterval(torrents,5000);
  try{const se=await api("/api/search_enabled");if(se.enabled){$("findpane").style.display="block";loadBrowse();loadIndexerNames()}else{$("nosearch").style.display="block";pxPoll(true)}}catch(e){}
- applyCols();paneInit();if(localStorage.finOpen)$("findrawer").open=true;if(localStorage.wurl)$("wurl").value=localStorage.wurl;
+ applyCols();try{paneInit()}catch(e){console.error("panel order",e)}if(localStorage.finOpen)$("findrawer").open=true;if(localStorage.wurl)$("wurl").value=localStorage.wurl;
  try{const w=JSON.parse(localStorage.wantLast||"null");if(w&&w.items){wantItems=w.items;wantD=w.d;wantSummary(wantItems.filter(i=>i.have).length)}}catch(e){}
  renderSortHead();autos();setInterval(autos,3000);
  checkUpdate();setInterval(checkUpdate,10*60*1000);
@@ -3317,6 +3320,7 @@ async function torrents(){
   shown.map(t=>`<div class="tor"><div class="bar"><div style="width:${t.pct}%"></div></div><span>${t.pct}%</span>
    <span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.down_rate?" · "+fmt(t.down_rate)+"/s":""}${t.active?"":" · paused"}</span></span></div>`).join("")+
   (paused.length?`<div class="link" onclick="showPaused=!showPaused;torrents()">${showPaused?"Hide":"Show"} ${paused.length} paused</div>`:"")}
+ try{
  const crowd=localStorage.crowdOff?[]:d.torrents.filter(t=>t.mine===false).sort((x,y)=>(y.added||0)-(x.added||0)||(x.complete-y.complete));
  window._crowd=crowd;
  if(crowd.length){const nNew=crowd.filter(t=>t.added&&Date.now()/1000-t.added<86400).length,oRun=crowd.filter(t=>!t.complete&&t.active).length;
@@ -3332,6 +3336,7 @@ async function torrents(){
     `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in the seedbox list" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
     (t.ftp_path&&t.complete?`<button class="btn sm cget" title="Copy it to your Plex PC" onclick="crowdGet(${i})">Get</button>`:"")+`</span></div>`}).join("")+
   (flt.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+flt.length}</div>`:"")+`</details>`}
+ }catch(e){console.error("seedbox feed",e)}
  if(!d.available&&d.error)html+=`<div class="muted">Download progress unavailable: ${esc(d.error)}</div>`;
  $("dlpanel").innerHTML=html;renderRows();hub();
 }
