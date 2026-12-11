@@ -367,20 +367,93 @@ def download_tree(remote, job, entry, local_dir):
     return copied
 
 
+def _norm_win(p):
+    return (p or "").replace("/", "\\").rstrip("\\").lower()
+
+
+def _path_forms(p):
+    """The ways one folder can be written: as given, and for a mapped drive (Z:\\...) also its
+    share address (\\\\server\\share\\...), since Plex may know the folder by either one."""
+    forms = [p]
+    if IS_WINDOWS and p and len(p) >= 2 and p[1] == ":":
+        try:
+            import winreg
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Network\\" + p[0].upper()) as k:
+                forms.append(winreg.QueryValueEx(k, "RemotePath")[0].rstrip("\\") + p[2:])
+        except OSError:
+            pass
+    return forms
+
+
+def _plex_sections(base, token):
+    req = urllib.request.Request(base + "/library/sections",
+                                 headers={"Accept": "application/json", "X-Plex-Token": token})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode("utf-8", "replace")).get("MediaContainer", {}).get("Directory", []) or []
+
+
+def plex_match_folder(sections, dest):
+    """Which Plex library holds this folder, and the folder written the way Plex knows it.
+    Returns (section key, library title, path for Plex) or None."""
+    best = None
+    for sec in sections:
+        for loc in sec.get("Location") or []:
+            lp = loc.get("path") or ""
+            if not lp:
+                continue
+            for lf in _path_forms(lp):
+                ln = _norm_win(lf)
+                for df in _path_forms(dest):
+                    dn = _norm_win(df)
+                    if ln and (dn == ln or dn.startswith(ln + "\\")):
+                        rest = df.replace("/", "\\").rstrip("\\")[len(ln):].lstrip("\\")
+                        sep = "/" if "/" in lp and "\\" not in lp else "\\"
+                        path = lp.rstrip("/\\") + (sep + rest.replace("\\", sep) if rest else "")
+                        if best is None or len(ln) > best[0]:
+                            best = (len(ln), str(sec.get("key") or ""), sec.get("title") or "Plex", path)
+    return best[1:] if best else None
+
+
 def plex_refresh(job, library):
+    """Ask Plex to scan just the folder the files went into, in whichever Plex library holds it.
+    The result goes on the transfer card (job["plex_scan"]) as well as the log."""
+    def done(ok, msg):
+        job["plex_scan"] = {"ok": ok, "msg": msg, "t": time.time()}
+        log(job, msg)
+        return ok
+
     plex = CFG.get("plex") or {}
-    section = CFG["libraries"][library].get("plex_section_id")
-    token = plex.get("token") or _plex_token()
-    if not (plex.get("url") and token and section):
-        log(job, "Plex scan not configured; Plex will pick up the files on its next scan.")
-        return
-    url = f"{plex['url'].rstrip('/')}/library/sections/{section}/refresh"
-    req = urllib.request.Request(url, headers={"X-Plex-Token": token})
+    base = (plex.get("url") or "http://127.0.0.1:32400").rstrip("/")
+    token = _plex_token()
+    if not token:
+        return done(False, "Plex not told about the new files: no Plex sign-in token found on this PC "
+                           "(add \"token\" under \"plex\" in config.json). Scan the library by hand in Plex.")
+    dest = job["dest"]
+    configured = str((CFG["libraries"].get(library) or {}).get("plex_section_id") or "")
     try:
-        urllib.request.urlopen(req, timeout=15).read()
-        log(job, f"Asked Plex to rescan the {library} library.")
+        sections = _plex_sections(base, token)
+    except urllib.error.HTTPError as ex:
+        return done(False, "Plex refused the scan request (" + (
+            "sign-in token not accepted" if ex.code in (401, 403) else f"{ex.code} {ex.reason}") + "). Scan by hand in Plex.")
     except Exception as ex:
-        log(job, f"Could not trigger Plex scan ({ex}). Files are copied; scan manually in Plex.")
+        return done(False, f"Couldn't reach Plex at {base} to scan ({ex}). Is Plex running? Scan by hand in Plex.")
+    hit = plex_match_folder(sections, dest)
+    if hit:
+        section, title, path = hit
+        url = f"{base}/library/sections/{section}/refresh?path=" + urllib.parse.quote(path, safe="")
+        what = f"Plex is scanning {path} in its {title} library"
+    elif configured and any(str(s.get("key")) == configured for s in sections):
+        title = next(s.get("title") for s in sections if str(s.get("key")) == configured)
+        url, what = f"{base}/library/sections/{configured}/refresh", f"Plex is rescanning its whole {title} library"
+        log(job, f"{dest} isn't inside any folder Plex lists for its libraries; rescanning {title} instead.")
+    else:
+        return done(False, f"Plex has no library that includes {dest}. In Plex, edit the right library and add "
+                           f"that folder (or its drive's folder), then the new files will show up.")
+    try:
+        urllib.request.urlopen(urllib.request.Request(url, headers={"X-Plex-Token": token}), timeout=15).read()
+    except Exception as ex:
+        return done(False, f"Plex scan request failed ({ex}). Files are copied; scan by hand in Plex.")
+    return done(True, what + "; the new files should appear in a minute or two.")
 
 
 def run_job(job):
@@ -403,7 +476,10 @@ def run_job(job):
                 any_copied |= bool(download_tree(remote, job, e, dest))
             job["current"] = ""
             if any_copied:
+                job["plex_scan"] = {"ok": None, "msg": "Asking Plex to scan the new files..."}
                 plex_refresh(job, job["library"])
+            else:
+                log(job, "Nothing new was copied, so Plex wasn't asked to scan.")
             job["status"] = "done"
             log(job, "Finished.")
         except Exception as ex:
@@ -747,6 +823,16 @@ def api_jobs():
     with JOBS_LOCK:
         jobs = sorted(JOBS.values(), key=lambda j: j["started"], reverse=True)[:20]
         return jsonify(jobs=jobs)
+
+
+@app.post("/api/jobs/<job_id>/plex_scan")
+def api_job_plex_scan(job_id):
+    job = JOBS.get(job_id)
+    if not job or job["status"] != "done":
+        abort(404, "That copy isn't finished (or is gone after a restart).")
+    job["plex_scan"] = {"ok": None, "msg": "Asking Plex to scan the new files..."}
+    threading.Thread(target=plex_refresh, args=(job, job["library"]), daemon=True).start()
+    return jsonify(ok=True)
 
 
 # --------------------------------------------------------------------------
@@ -2400,7 +2486,8 @@ def auto_step(it, by_name):
         job = JOBS.get(it["job"])
         if job is None or job["status"] in ("done", "error"):
             it["status"] = "copied" if job and job["status"] == "done" else "error"
-            it["note"] = job["log"][-1] if job and job["log"] else "Copy was interrupted (app restarted?)"
+            it["note"] = ((job.get("plex_scan") or {}).get("msg") or job["log"][-1]) if job and job["log"] \
+                else "Copy was interrupted (app restarted?)"
         return
     t = by_name.get(it["name"])
     if t is None:
@@ -3418,6 +3505,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .job .h{display:flex;justify-content:space-between;gap:8px}
 .job .jname{font-weight:700;font-size:14px;color:#e8ecf4;margin:6px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .job .jmore summary{cursor:pointer;font-size:12px}.job .jmore ul{margin:4px 0 2px 18px;padding:0;font-size:12px;color:#c9d1e0;max-height:110px;overflow:auto}.job .jmore li{overflow-wrap:anywhere}
+.job .pscan{margin:6px 0 2px;padding:5px 8px;border-radius:8px;font-size:12px;line-height:1.35}.job .pscan.ok{background:#16301f;color:#9be3b0}.job .pscan.bad{background:#3a1f1f;color:#ffb4a8}.job .pscan.wait{background:#23293a;color:#c9d1e0}.job .pscan .btn.mini{padding:1px 8px;font-size:11px;margin-left:6px}
 .job pre{white-space:pre-wrap;font-size:11px;color:#a9b3c6;margin:6px 0 0;max-height:110px;overflow:auto}
 .st-running{color:var(--plex2)}.st-done{color:var(--ok)}.st-error{color:var(--warn)}
 /* search */
@@ -4476,6 +4564,10 @@ function jobNames(j){const n=(j.items||[]).map(baseName);if(!n.length)return"";
  const first=`<div class="jname" title="${esc(n.join("\n"))}">📄 ${esc(n[0])}</div>`;
  if(n.length==1)return first;
  return `${first}<details class="jmore" data-m="${j.id}" ${openM.has(j.id)?"open":""} ontoggle="this.open?openM.add(this.dataset.m):openM.delete(this.dataset.m)"><summary class="muted">and ${n.length-1} more</summary><ul>${n.slice(1).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`}
+function plexScanLine(j){const s=j.plex_scan;if(!s)return"";
+ const cls=s.ok===true?"ok":s.ok===false?"bad":"wait",ic=s.ok===true?"📺":s.ok===false?"⚠️":"⏳";
+ return `<div class="pscan ${cls}">${ic} ${esc(s.msg)}${s.ok!==null&&j.status=="done"?` <button class="btn mini" onclick="plexRescan('${j.id}')">${s.ok?"Scan again":"Try again"}</button>`:""}</div>`}
+async function plexRescan(id){try{await api("/api/jobs/"+id+"/plex_scan",{method:"POST"})}catch(e){}jobs();setTimeout(jobs,2500)}
 async function jobs(){
  let d;try{d=await api("/api/jobs")}catch(e){return}
  lastJobs=d.jobs;renderNow();
@@ -4489,6 +4581,7 @@ async function jobs(){
   ${j.current&&!(j.items.length==1&&baseName(j.current)==baseName(j.items[0]))?`<div class="muted">Now: ${esc(j.current)}</div>`:""}
   <div class="bar" style="margin:6px 0"><div style="width:${pct}%"></div></div>
   <span class="muted">${fmt(j.bytes_done)} of ${fmt(j.bytes_total)} (${pct.toFixed(0)}%)</span>
+  ${plexScanLine(j)}
   <details data-j="${j.id}" ${openJ.has(j.id)?"open":""} ontoggle="this.open?openJ.add(this.dataset.j):openJ.delete(this.dataset.j)"><summary class="muted" style="cursor:pointer">Details</summary><pre>${esc(j.log.join("\n"))}</pre></details></div>`}).join("");
 }
 document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("smodal").classList.remove("show")}});
