@@ -418,6 +418,10 @@ def run_job(job):
             with PLEX_INDEX_LOCK:  # the Plex PC search should see what just landed
                 for k in [k for k in PLEX_INDEX if str(job.get("dest", "")).lower().startswith(k.lower())]:
                     PLEX_INDEX.pop(k, None)
+            for kind in ("tv", "eps", "movie"):  # "have" badges should see it too (rebuilt in the background)
+                c = _INPLEX_CACHE.get(kind)
+                if c:
+                    _INPLEX_CACHE[kind] = (0, c[1])
 
 
 def human(n):
@@ -528,7 +532,15 @@ def api_subfolders():
     if not os.path.isdir(base):
         return jsonify(folders=[], exists=False)
     names = sorted((e.name for e in os.scandir(base) if e.is_dir()), key=str.lower)
-    return jsonify(folders=names, exists=True)
+    eps = {}
+    if request.args.get("in") and library_kind(library) in ("tv", "anime"):
+        for nm in names:  # which episodes each season folder already holds
+            got = {}
+            _scan_show_folder(os.path.join(base, nm), lambda s, e: got.setdefault(s, set()).add(e), 1, _season_of_folder(nm))
+            allep = sorted(set().union(*got.values())) if got else []
+            if allep:
+                eps[nm] = {"n": len(allep), "runs": _ep_runs(allep), "eps": allep}
+    return jsonify(folders=names, exists=True, eps=eps)
 
 
 def _norm_title(n):
@@ -2078,7 +2090,122 @@ def _build_have_index(kind):
             _INPLEX_BUILDING.discard(kind)
 
 
+_SXE_RE = _re.compile(r"(?<![a-z0-9])S(\d{1,2})[\s._-]?E(\d{1,3})(?![0-9])((?:[\s._]?-?[\s._]?E\d{1,3}(?![0-9p])|-\d{1,3}(?![0-9p]))*)", _re.I)
+_NXN_RE = _re.compile(r"(?<![a-z0-9])(\d{1,2})x(\d{2,3})(?![0-9])", _re.I)
+_SEASON_ONLY_RE = _re.compile(r"(?<![a-z0-9])(?:S(\d{1,2})(?![\s._-]?E\d)(?![0-9])|Season[\s._-]?(\d{1,2})(?![0-9]))", _re.I)
+_LONE_EP_RE = _re.compile(r"(?:(?<![a-z0-9])E(?:p(?:isode)?)?[\s._-]?(\d{1,3})(?![0-9])|\s-\s(\d{1,3})(?:v\d)?(?=[\s.\[(]|$))", _re.I)
+_ABS_RE = _re.compile(r"^\[[^\]]+\]\s*.+?\s-\s(\d{1,4})(?:v\d)?(?=[\s.\[(]|$)")
+
+
+def _episodes_of(name, season_hint=None):
+    """'Show.S02E05E06.1080p.mkv' -> (2, [5, 6]); 'Show S02 1080p' -> (2, []) (a season pack);
+    '[Grp] Show - 07 [1080p]' -> (-1, [7]) (anime absolute numbering); nothing recognisable -> None."""
+    m = _SXE_RE.search(name)
+    if m:
+        s, first = int(m.group(1)), int(m.group(2))
+        eps = [first] + [int(x) for x in _re.findall(r"\d{1,3}", m.group(3) or "")]
+        if len(eps) == 2 and m.group(3) and "-" in m.group(3) and eps[1] > eps[0]:
+            eps = list(range(eps[0], eps[1] + 1))  # S01E01-E04 / S01E01-04
+        return s, sorted(set(e for e in eps if e < 1000))
+    m = _NXN_RE.search(name)
+    if m:
+        return int(m.group(1)), [int(m.group(2))]
+    m = _ABS_RE.match(name)
+    if m and season_hint is None:
+        return -1, [int(m.group(1))]
+    m = _SEASON_ONLY_RE.search(name)
+    if m:
+        return int(m.group(1) or m.group(2)), []
+    if season_hint is not None:
+        m = _LONE_EP_RE.search(name)
+        if m:
+            return season_hint, [int(m.group(1) or m.group(2))]
+    return None
+
+
+def _season_of_folder(n):
+    m = _re.match(r"^(?:season|series|staffel|saison|s)[\s._-]*0*(\d{1,2})\s*$", n.strip(), _re.I)
+    return int(m.group(1)) if m else (0 if n.strip().lower() in ("specials", "special") else None)
+
+
+def _show_key(name):
+    k = _key(name.replace(".", " ").replace("_", " "))
+    return _re.sub(r"(19|20)\d{2}$", "", k) or k
+
+
+def _scan_show_folder(path, add, depth=0, season=None):
+    """Every episode file under one show folder, by (season, episode)."""
+    try:
+        entries = list(os.scandir(path))
+    except OSError:
+        return
+    for e in entries:
+        if e.is_dir():
+            if depth < 3:
+                sf = _season_of_folder(e.name)
+                _scan_show_folder(e.path, add, depth + 1, sf if sf is not None else season)
+        elif os.path.splitext(e.name)[1].lower() in (".mkv", ".mp4", ".avi", ".m4v", ".ts", ".mov", ".wmv", ".webm"):
+            got = _episodes_of(e.name, season)
+            if got and got[1]:
+                for ep in got[1]:
+                    add(got[0], ep)
+
+
+def _scan_ep_index():
+    """{show key: {season: {episodes}}} from the TV/anime folders on disk, plus Plex's own episode list."""
+    idx = {}
+
+    def adder(k):
+        return lambda s, e: idx.setdefault(k, {}).setdefault(s, set()).add(e)
+
+    for name, lib in CFG["libraries"].items():
+        if library_kind(name) not in ("tv", "anime"):
+            continue
+        for folder in lib["paths"]:
+            try:
+                shows = [e for e in os.scandir(real_path(folder)) if e.is_dir()]
+            except OSError:
+                continue
+            for e in shows:
+                k = _show_key(e.name)
+                if k:
+                    _scan_show_folder(e.path, adder(k), 0, None)
+    try:
+        base = ((CFG.get("plex") or {}).get("url") or "http://127.0.0.1:32400").rstrip("/")
+        tok = _plex_token()
+
+        def get(path):
+            req = urllib.request.Request(base + path, headers={"Accept": "application/json", **({"X-Plex-Token": tok} if tok else {})})
+            with urllib.request.urlopen(req, timeout=90) as r:
+                return json.loads(r.read().decode("utf-8", "replace"))
+
+        for sec in get("/library/sections").get("MediaContainer", {}).get("Directory", []):
+            if sec.get("type") != "show":
+                continue
+            for ep in get(f"/library/sections/{sec['key']}/all?type=4").get("MediaContainer", {}).get("Metadata", []) or []:
+                s, n, t = ep.get("parentIndex"), ep.get("index"), ep.get("grandparentTitle")
+                if t and isinstance(s, int) and isinstance(n, int):
+                    adder(_show_key(t))(s, n)
+    except Exception as ex:
+        print(f"[in plex] episode list from Plex not available ({ex}); using the folders only")
+    return idx
+
+
+def _ep_runs(eps):
+    """[1,2,3,5,7,8] -> 'E01–E03, E05, E07–E08'."""
+    eps, out, i = sorted(eps), [], 0
+    while i < len(eps):
+        j = i
+        while j + 1 < len(eps) and eps[j + 1] == eps[j] + 1:
+            j += 1
+        out.append(f"E{eps[i]:02d}" + (f"–E{eps[j]:02d}" if j > i else ""))
+        i = j + 1
+    return ", ".join(out)
+
+
 def _scan_have_index(kind):
+    if kind == "eps":
+        return _scan_ep_index()
     idx, _ = _library_index({"movie"} if kind == "movie" else {"tv", "anime"})
     try:
         pidx, _ = _plex_index(kind)
@@ -2089,7 +2216,7 @@ def _scan_have_index(kind):
     return idx
 
 
-_TV_RE = _re.compile(r"^(.*?)[\s._-]+(?:S\d{1,2}(?:E\d{1,3})?|Season[\s._-]?\d{1,2}|\d{1,2}x\d{2})\b", _re.I)
+_TV_RE = _re.compile(r"^(.*?)[\s._-]+(?:S\d{1,2}(?:-?E\d{1,3})*|Season[\s._-]?\d{1,2}|\d{1,2}x\d{2})\b", _re.I)
 
 
 _ANIME_RE = _re.compile(r"^\[[^\]]+\]\s*(.+?)\s*(?:[\[(](?:19|20)\d{2}[\])])?\s*(?:-\s*)?(?:E|EP|#)?\d{1,4}(?:v\d)?\b", _re.I)
@@ -2099,9 +2226,9 @@ _ANIME_RE = _re.compile(r"^\[[^\]]+\]\s*(.+?)\s*(?:[\[(](?:19|20)\d{2}[\])])?\s*
 def api_inplex():
     """Which of these seedbox names are already in Plex? Movies by title+year; TV by show name."""
     names = (request.get_json(force=True) or {}).get("names") or []
-    out = {}
-    mv, tvi = _have_index("movie"), _have_index("tv")
-    if mv is None or tvi is None:
+    out, eps_out = {}, {}
+    mv, tvi, epi = _have_index("movie"), _have_index("tv"), _have_index("eps")
+    if mv is None or tvi is None or epi is None:
         return jsonify(have={}, pending=True)
     for n in names[:400]:
         tv = _TV_RE.match(n) or _ANIME_RE.match(n)
@@ -2109,7 +2236,24 @@ def api_inplex():
             idx = tvi
             k = _key(tv.group(1).replace(".", " ").replace("_", " "))
             k = _re.sub(r"(19|20)\d{2}$", "", k) if k not in idx else k
-            out[n] = "show" if k and k in idx else ""
+            have_show = bool(k and (k in idx or _show_key(tv.group(1)) in epi))
+            out[n] = "show" if have_show else ""
+            got = _episodes_of(n) if have_show else None
+            seasons = epi.get(_show_key(tv.group(1))) or epi.get(k) or {}
+            if got:
+                s, want = got
+                had = sorted(seasons.get(s, ()))
+                if s == -1 and not had:  # anime by absolute number: look across every season
+                    had = sorted(set().union(*seasons.values())) if seasons else []
+                info = {"s": s, "e": want, "have": len(had), "runs": _ep_runs(had)}
+                if want:
+                    missing = [e for e in want if e not in had]
+                    info["missing"] = missing
+                    if not missing:
+                        out[n] = "ep"
+                elif had:
+                    out[n] = "season"
+                eps_out[n] = info
             continue
         t, y = _title_year(n)
         k = _key(t.replace(".", " ").replace("_", " "))
@@ -2123,7 +2267,7 @@ def api_inplex():
             ok = any(lk != k and (lk.startswith(k) or (len(lk) >= 6 and k.startswith(lk))) and
                      (y is None or None in idx[lk] or any(abs(y - x) <= 1 for x in idx[lk] if x)) for lk in idx)
         out[n] = "movie" if ok else ""
-    return jsonify(have=out)
+    return jsonify(have=out, eps=eps_out)
 
 
 @app.post("/api/wantlist/mark")
@@ -3507,7 +3651,8 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;margin-left:0;white-space:nowrap;background:#222a3b;color:var(--mut);line-height:1.2}
 .badge.done{background:rgba(61,220,151,.15);color:var(--ok)}
 .badge.dl{background:rgba(76,201,240,.15);color:var(--seed2)}
-.badge.inplex{background:rgba(229,160,13,.18);color:#ffd27a}
+.badge.inplex{background:rgba(229,160,13,.18);color:#ffd27a}.badge.newep{background:rgba(46,204,113,.16);color:#7ee2a8}
+#showdd .it .eps{margin-left:auto;font-size:11.5px;color:#7ee2a8;white-space:nowrap}.hasep{color:#7ee2a8}.dupep{color:#ffb86b}
 .badge.err{background:rgba(255,107,107,.15);color:var(--warn)}
 .get,.btn.cget{background:linear-gradient(90deg,var(--plex),var(--plex2));color:#1a1203;border:0;border-radius:9px;padding:5px 14px;font-size:12.5px;font-weight:700;cursor:pointer;min-width:58px;white-space:nowrap}
 .rget .get{flex:0 0 auto;width:auto}
@@ -3815,7 +3960,7 @@ function showResults(list,ranked,note,keep){if(!keep&&browsing){resSort=bsort;re
  $("sres").innerHTML=(note?`<div class="muted" style="padding:6px 10px">${esc(note)}</div>`:"")+(list.length?`<div class="reshead ${ranked?"ranked":""}">${ranked?"<span class='l'>#</span>":""}<span class="l" style="cursor:pointer" onclick="sortRes('new')">${resSort=="new"?`<b style='color:var(--seed2)'>${resDir>0?"Newest first":"Oldest first"}</b>`:"Name · age"}</span>${hd}<span></span></div>`:"")+(list.length?list.map((r,i)=>`<div class="res ${ranked?"ranked":""}">${ranked?`<span class="rank">${i+1}</span>`:""}<div class="t"><div title="${esc(r.title)}">${qual(r.title)}${esc(r.title)}</div>
    <div class="meta"><span class="ix">${esc(r.indexer)}</span>${esc(r.cats.filter(Boolean).join(" · "))}${r.date?" · "+ago(r.date):""}</div></div>
    <span class="sz">${fmt(r.size)}</span><span class="seed" title="seeders / leechers">▲${r.seeders}</span><span class="grab" title="times snatched">⤓${r.grabs||0}</span>
-   <span class="rget">${inPlex[r.title]?`<span class="badge inplex" title="${inPlex[r.title]=="show"?"This show is already in Plex (check you have these episodes)":"Already in your Plex library"}">${inPlex[r.title]=="show"?"📺 Have show":"🎬 Have it"}</span>`:""}<button class="get${inPlex[r.title]=="movie"?" dim":""}" id="get${i}" onclick="grab(${i})" ${inPlex[r.title]=="movie"?'title="You already have this. Get it anyway?"':""}>Get</button></span></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
+   <span class="rget">${haveBadge(r.title)}<button class="get${haveDim(r.title)?" dim":""}" id="get${i}" onclick="grab(${i})" ${haveDim(r.title)?`title="${haveTip(r.title,"Get")}"`:""}>Get</button></span></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
  qClearShow();checkInPlex(list.map(r=>r.title))}
 function qClearShow(){$("qclear").style.display=($("q").value||!browsing)?"block":"none"}
 function clearSearch(){$("q").value="";lastResults=[];loadBrowse();qClearShow();$("q").focus()}
@@ -4017,9 +4162,9 @@ function renderDrives(){
  showDest();
 }
 function pickDrive(i){folder=lib.folders[i].path;renderDrives();clearSub();loadSubs()}
-let shows=new Set(),seasons=new Set(),seasonSeq=0;
+let shows=new Set(),seasons=new Set(),seasonEps={},seasonSeq=0;
 const isTvLib=()=>{const n=(lib&&lib.name||"").toLowerCase();return n.includes("tv")||n.includes("show")||n.includes("anime")||n.includes("series")};
-function clearSub(){$("show").value="";$("season").value="";seasons=new Set();$("seasons").innerHTML="";ddSeasons={};ddOpenShow=""}
+function clearSub(){$("show").value="";$("season").value="";seasons=new Set();$("seasons").innerHTML="";ddSeasons={};ddEps={};ddOpenShow=""}
 function subPath(){return [$("show").value.trim(),isTvLib()?$("season").value.trim():""].filter(Boolean).join("/")}
 async function loadSubs(){
  const tv=isTvLib();$("subgrid").classList.toggle("nos",!tv);
@@ -4031,14 +4176,14 @@ async function loadSubs(){
  showDest();
 }
 async function loadSeasons(){
- const show=$("show").value.trim(),my=++seasonSeq;seasons=new Set();$("seasons").innerHTML="";
+ const show=$("show").value.trim(),my=++seasonSeq;seasons=new Set();seasonEps={};$("seasons").innerHTML="";
  if(!show||!isTvLib()||!shows.has(show)){showDest();return}
  try{const d=await api("/api/subfolders?"+new URLSearchParams({library:lib.name,folder,in:show}));if(my!=seasonSeq)return;
-  seasons=new Set(d.folders);$("seasons").innerHTML=d.folders.map(n=>`<option value="${esc(n)}">`).join("")}catch(e){}
+  seasons=new Set(d.folders);seasonEps=d.eps||{};$("seasons").innerHTML=d.folders.map(n=>`<option value="${esc(n)}">`).join("")}catch(e){}
  showDest();
 }
 let showT;function showChanged(){showDest();clearTimeout(showT);showT=setTimeout(loadSeasons,250)}
-let ddOpenShow="",ddSeasons={},ddKb=-1;
+let ddOpenShow="",ddSeasons={},ddEps={},ddKb=-1;
 function ddEl(){return $("showdd")}
 function ddPlace(){const d=ddEl();if(!d.classList.contains("show"))return;const r=$("show").getBoundingClientRect(),below=innerHeight-r.bottom-12,above=r.top-12;
  d.style.left=r.left+"px";d.style.width=r.width+"px";const h=Math.min(340,Math.max(below,above));d.style.maxHeight=h+"px";
@@ -4049,9 +4194,10 @@ function closeDD(){ddEl().classList.remove("show");ddKb=-1}
 function ddToggle(){ddEl().classList.contains("show")?closeDD():($("show").focus(),openDD())}
 document.addEventListener("mousedown",e=>{if(!e.target.closest||!e.target.closest(".combo"))closeDD()});
 function seasonNum(x){const k=String(x).match(/(?:season|series|staffel|saison|s)\s*0*(\d+)\s*$/i);return k?+k[1]:null}
+function pickedEps(){const out=new Set();for(const p of picked.keys()){const m=String(p).split("/").pop().match(/S\d{1,2}[\s._-]?E(\d{1,3})(?![0-9])(?:[\s._]?-?[\s._]?E(\d{1,3}))?/i);if(m){out.add(+m[1]);if(m[2])out.add(+m[2])}}return [...out]}
 function pickedSeason(){for(const p of picked.keys()){const r=parseRelease(String(p).split("/").pop());if(r)return r.season}return null}
 async function ddLoadSeasons(show){if(ddSeasons[show])return ddSeasons[show];
- try{const d=await api("/api/subfolders?"+new URLSearchParams({library:lib.name,folder,in:show}));ddSeasons[show]=d.folders}catch(e){ddSeasons[show]=[]}
+ try{const d=await api("/api/subfolders?"+new URLSearchParams({library:lib.name,folder,in:show}));ddSeasons[show]=d.folders;ddEps[show]=d.eps||{}}catch(e){ddSeasons[show]=[]}
  return ddSeasons[show]}
 function renderDD(){const tv=isTvLib(),q=$("show").value.trim(),ql=q.toLowerCase();
  const list=[...shows].filter(n=>!ql||n.toLowerCase().includes(ql)||n==ddOpenShow);
@@ -4063,7 +4209,7 @@ function renderDD(){const tv=isTvLib(),q=$("show").value.trim(),ql=q.toLowerCase
   if(open){const ss=ddSeasons[n];
    if(!ss)h+=`<div class="it se"><span class="nm muted">Loading seasons...</span></div>`;
    else{h+=`<div class="it se" data-a="season" data-n="${esc(n)}" data-s=""><span class="nm muted">Straight into “${esc(n)}”</span></div>`;
-    for(const x of ss)h+=`<div class="it se ${$("show").value==n&&$("season").value==x?"on":""}" data-a="season" data-n="${esc(n)}" data-s="${esc(x)}"><span class="nm">📂 ${esc(x)}</span></div>`;
+    for(const x of ss)h+=`<div class="it se ${$("show").value==n&&$("season").value==x?"on":""}" data-a="season" data-n="${esc(n)}" data-s="${esc(x)}"><span class="nm">📂 ${esc(x)}</span>${(ddEps[n]||{})[x]?`<span class="eps" title="Already here: ${esc(ddEps[n][x].runs)}">${ddEps[n][x].n} ep${ddEps[n][x].n==1?"":"s"} · ${esc(ddEps[n][x].runs)}</span>`:""}</div>`;
     const nums=ss.map(seasonNum).filter(v=>v!=null),ps=pickedSeason();
     const next=ps&&!nums.includes(ps)?ps:(nums.length?Math.max(...nums)+1:1),nm=seasonName(next,new Set(ss));
     h+=`<div class="it se new" data-a="newseason" data-n="${esc(n)}" data-s="${esc(nm)}"><span class="nm">＋ Add a folder…</span><span class="muted ddhint">type its name</span></div>`}}}
@@ -4127,7 +4273,11 @@ function showDest(){
  let hint="";
  if(show){if(!shows.has(show))hint=`<span class="new">📁 New folder "${esc(show)}" will be created on this drive</span>`;
   else if(tv&&season&&!seasons.has(season))hint=`<span class="hit">✓ Found "${esc(show)}"</span> · <span class="new">📁 new season folder "${esc(season)}"</span>`;
-  else hint=`<span class="hit">✓ Found "${esc(show)}"${tv&&season?" / "+esc(season):""} on this drive</span>`}
+  else{hint=`<span class="hit">✓ Found "${esc(show)}"${tv&&season?" / "+esc(season):""} on this drive</span>`;
+   const se=tv&&season&&seasonEps[season];
+   if(se){const dup=pickedEps().filter(e=>se.eps.includes(e));
+    hint+=` · <span class="hasep" title="Episodes already in this folder">has ${esc(se.runs)}</span>`;
+    if(dup.length)hint+=` · <span class="dupep">⚠ already has ${dup.map(e=>"E"+String(e).padStart(2,"0")).join(", ")}</span>`}}}
  $("subhint").innerHTML=hint;
  $("dest").innerHTML=folder?`<b>Lands in:</b> ${esc(folder+(sub?(folder.endsWith("\\")?"":"\\")+sub:""))}`:`<span class="warn">No drive available for this library</span>`;
 }
@@ -4170,19 +4320,33 @@ function renderRows(){
  if(!lastEntries)return;
  $("rows").innerHTML=sorted(lastEntries).map(e=>{const t=tors.get(e.name),busy=t&&!t.complete;
   const badge=t?(t.complete?'<span class="badge done">✓ ready</span>':`<span class="badge dl">⬇ ${t.pct}%</span>`):"";
-  const hv=e.dir?"":inPlex[e.name],hb=hv=="movie"?'<span class="badge inplex" title="Already in your Plex library">🎬 Have it</span>':hv=="show"?'<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Have show</span>':"";
+  const hv=e.dir&&!inEps[e.name]?"":inPlex[e.name],hb=hv?haveBadge(e.name):"";
   if(busy&&picked.has(e.path))picked.delete(e.path);const on=picked.has(e.path);
   return `<div class="row ${on?"sel":""}"><input type=checkbox data-p="${esc(e.path)}" ${on?"checked":""} ${busy?'disabled title="Still downloading"':""} onchange="pick(this)">
    <span class="n">${e.dir?`<span class="dir" data-p="${esc(e.path)}" onclick="load(this.dataset.p)">📁 ${qual(e.name)}${esc(e.name)}</span>`:"📄 "+qual(e.name)+esc(e.name)}</span>
    <span class="sz">${e.dir?(t?fmt(t.size):""):fmt(e.size)}</span><span class="dt" title="${e.mtime?new Date(e.mtime*1000).toLocaleString():""}">${fdate(e.mtime)}</span>
-   <span class="rx">${!e.dir&&hb?hb:badge}${busy||e.dir?"":`<button class="btn sm cget rowget${hv=="movie"?" dim":""}" title="${hv=="movie"?"You already have this. Copy it anyway?":"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span></div>`}).join("")||'<div class="row"><span></span><span class="muted">Empty folder</span></div>';
+   <span class="rx">${hb&&!busy?hb:badge}${busy||e.dir?"":`<button class="btn sm cget rowget${hv&&haveDim(e.name)?" dim":""}" title="${hv&&haveDim(e.name)?haveTip(e.name,"Copy"):"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span></div>`}).join("")||'<div class="row"><span></span><span class="muted">Empty folder</span></div>';
  updateGo();checkInPlex();
 }
-let inPlex={},inPlexAsked=new Set();
+let inPlex={},inPlexAsked=new Set(),inEps={};
+function sxe(s,e){return (s>=0?"S"+String(s).padStart(2,"0"):"")+(e!=null?"E"+String(e).padStart(2,"0"):"")}
+function haveDim(n){return inPlex[n]=="movie"||inPlex[n]=="ep"}
+function haveTip(n,verb){const v=inPlex[n],x=inEps[n];if(v=="movie")return `You already have this. ${verb} it anyway?`;
+ if(v=="ep")return `You already have ${x&&x.e.length>1?"these episodes":sxe(x.s,x.e[0])}. ${verb} it anyway?`;return ""}
+function haveBadge(n){const v=inPlex[n],x=inEps[n];if(!v)return "";
+ if(v=="movie")return '<span class="badge inplex" title="Already in your Plex library">🎬 Have it</span>';
+ const sn=x&&x.s>=0?`Season ${x.s}`:"this show",runs=x&&x.runs?` (${x.runs})`:"";
+ if(v=="ep"){const lbl=x.e.length>1?`Have ${sxe(x.s,x.e[0])}–${sxe(-1,x.e[x.e.length-1])}`:`Have ${sxe(x.s,x.e[0])}`;
+  return `<span class="badge inplex" title="Already on your Plex PC. You have ${x.have} episode${x.have==1?"":"s"} of ${esc(sn)}${esc(runs)}">✅ ${lbl}</span>`}
+ if(v=="season")return `<span class="badge inplex" title="On your Plex PC: ${esc(sn)}${esc(runs)}. This pack may still have episodes you're missing.">📺 Have ${x.have} ep${x.have==1?"":"s"} of ${x.s>=0?"S"+x.s:"it"}</span>`;
+ if(x&&x.e.length){const miss=x.missing||x.e,part=miss.length<x.e.length;
+  return `<span class="badge newep" title="You have this show${x.have?", "+esc(sn)+esc(runs):""}, but not ${miss.map(e=>sxe(x.s,e)).join(", ")}">🆕 ${part?`${miss.length} of ${x.e.length} eps new`:"New episode"}</span>`}
+ if(x)return `<span class="badge newep" title="You have this show, but nothing from ${esc(sn)} yet">🆕 New season</span>`;
+ return '<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Have show</span>'}
 async function checkInPlex(extra){const names=(extra||(lastEntries||[]).map(e=>e.name)).filter(n=>!inPlexAsked.has(n)&&!/^\./.test(n));if(!names.length)return;
  names.forEach(n=>inPlexAsked.add(n));
  try{const d=await api("/api/inplex",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names})});if(d.pending){names.forEach(n=>inPlexAsked.delete(n));clearTimeout(window._inpT);window._inpT=setTimeout(()=>{checkInPlex();if(lastResults&&lastResults.length)checkInPlex(lastResults.map(r=>r.title));if(window._lastTorD)checkInPlex(window._lastTorD.torrents.filter(t=>t.complete).map(t=>t.name).slice(0,80))},4000);return}
-  Object.assign(inPlex,d.have);
+  Object.assign(inPlex,d.have);Object.assign(inEps,d.eps||{});
   if(Object.values(d.have).some(Boolean)){renderRows();if(window._lastTorD)renderDl(window._lastTorD);if(lastResults&&lastResults.length&&lastResults.some(r=>d.have[r.title]))showResults(lastResults,resRanked,resNote,true)}}catch(e){names.forEach(n=>inPlexAsked.delete(n))}}
 async function getOne(path){
  picked.clear();picked.set(path,1);renderRows();
@@ -4245,16 +4409,16 @@ function renderDl(d){
    const when=t.added?ago(new Date(t.added*1000)):"";
    const hp=inPlex[t.name];
    return `<div class="crow"><span class="who" title="Their folder">${esc(t.who||"?")}</span><span class="kind ${k[1]}">${k[0]}</span>`+
-    `<span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${hp&&t.complete?`<span class="badge inplex" title="${hp=="show"?"This show is already in Plex (check you have this episode)":"Already in your Plex library"}">${hp=="show"?"📺 Have show":"🎬 Have it"}</span>`:st}`+
+    `<span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${hp&&t.complete?haveBadge(t.name):st}`+
     `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in the seedbox list" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
-    (t.ftp_path&&t.complete?`<button class="btn sm cget${hp=="movie"?" dim":""}" title="${hp=="movie"?"You already have this. Copy it anyway?":"Copy it to your Plex PC"}" onclick="crowdGet(${i})">Get</button>`:"")+`</span></div>`}).join("")+
+    (t.ftp_path&&t.complete?`<button class="btn sm cget${haveDim(t.name)?" dim":""}" title="${haveDim(t.name)?haveTip(t.name,"Copy"):"Copy it to your Plex PC"}" onclick="crowdGet(${i})">Get</button>`:"")+`</span></div>`}).join("")+
   (flt.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+flt.length}</div>`:"")+`</details>`}
  const recent=d.torrents.filter(t=>t.mine!==false&&t.complete).sort((x,y)=>(y.added||0)-(x.added||0)).slice(0,window._recAll?40:6);
  window._recent=recent;
  if(recent.length){const nMine=d.torrents.filter(t=>t.mine!==false&&t.complete).length;html+=`<details class="cap mineRec"${localStorage.mineOpen?" open":""} ontoggle="localStorage.mineOpen=this.open?1:''"><summary><span class="ct">✨ Your recent downloads</span><span class="muted"> · ${nMine} finished, newest first</span></summary>`+recent.map((t,i)=>{const k=crowdKind(t.name),when=t.added?ago(new Date(t.added*1000)):"";
-   return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${inPlex[t.name]?`<span class="badge inplex" title="Already in your Plex library">${inPlex[t.name]=="show"?"📺 Have show":"🎬 Have it"}</span>`:'<span class="badge done">✓ ready</span>'}`+
+   return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${haveBadge(t.name)||'<span class="badge done">✓ ready</span>'}`+
    `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in Seedbox files" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
-   (t.ftp_path?`<button class="btn sm cget${inPlex[t.name]=="movie"?" dim":""}" title="${inPlex[t.name]=="movie"?"You already have this. Copy it anyway?":"Copy it to your Plex PC"}" onclick="crowdGet(${i},'r')">Get</button>`:"")+`</span></div>`}).join("")+
+   (t.ftp_path?`<button class="btn sm cget${haveDim(t.name)?" dim":""}" title="${haveDim(t.name)?haveTip(t.name,"Copy"):"Copy it to your Plex PC"}" onclick="crowdGet(${i},'r')">Get</button>`:"")+`</span></div>`}).join("")+
   (d.torrents.filter(t=>t.mine!==false&&t.complete).length>6?`<div class="link" onclick="window._recAll=!window._recAll;torrents()">${window._recAll?"Show fewer":"Show more"}</div>`:"")+`</details>`}
  }catch(e){console.error("seedbox feed",e)}
  if(!d.available&&d.error)html+=`<div class="muted">Download progress unavailable: ${esc(d.error)}</div>`;
@@ -5236,6 +5400,7 @@ def main():
         _browse_refresh_bg("movies", 1.0)
         for c in ("movies", "tv"):
             _have_index("movie" if c == "movies" else "tv")
+        _have_index("eps")
     plexwatch_start()  # restarts Plex Media Server if it crashes or stops (⚙ Settings to turn off)
     from waitress import serve  # production-grade server that works well on Windows
 
