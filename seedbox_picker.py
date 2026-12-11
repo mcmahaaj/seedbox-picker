@@ -1366,41 +1366,81 @@ def _http_text(url, timeout=30):
         return body
 
 
+def _lb_slug_title(slug):
+    """Fallback when a page only has film slugs: 'spirited-away' -> 'spirited away', 'dune-2021' -> ('dune', 2021)."""
+    slug = slug.strip("/").split("/")[-1]
+    ym = _re.match(r"^(.*)-((?:19|20)\d{2})$", slug)
+    t, y = (ym.group(1), int(ym.group(2))) if ym else (slug, None)
+    return t.replace("-", " ").title(), y
+
+
+def _lb_parse(html_):
+    """Pull (title, year) pairs out of any Letterboxd page that shows film posters."""
+    for pat in (r'data-item-full-display-name="([^"]+)"', r'data-item-name="([^"]+)"',
+                r'data-film-name="([^"]+)"', r'alt="Poster for ([^"]+)"'):
+        found = _re.findall(pat, html_)
+        if found:
+            out = []
+            for raw in found:
+                name = _html.unescape(raw)
+                ym = _re.match(r"^(.*)\s\(((?:19|20)\d{2})\)$", name)
+                out.append((ym.group(1), int(ym.group(2))) if ym else (name, None))
+            return out
+    for pat in (r'data-(?:item|film)-slug="([^"]+)"', r'data-target-link="/film/([^/"]+)/"'):
+        found = _re.findall(pat, html_)
+        if found:
+            return [_lb_slug_title(x) for x in found]
+    return []
+
+
 def _letterboxd_items(url):
-    m = _re.match(r"https?://(?:www\.)?letterboxd\.com/([^/]+)/(list|watchlist)(?:/([^/]+))?", url)
+    m = _re.match(r"https?://(?:www\.)?letterboxd\.com/([^?#]+)", url.strip())
     if not m:
-        abort(400, "That doesn't look like a Letterboxd list address.")
-    base = f"https://letterboxd.com/{m.group(1)}/{m.group(2)}/" + (f"{m.group(3)}/" if m.group(2) == "list" and m.group(3) else "")
+        abort(400, "That doesn't look like a Letterboxd address.")
+    path = _re.sub(r"(?:^|/)page/\d+/?$", "", m.group(1).strip("/")).strip("/")
+    lm = _re.match(r"^([^/]+)/(list|watchlist)(?:/([^/]+))?", path)
+    if lm:   # a member's list or watchlist
+        path = f"{lm.group(1)}/{lm.group(2)}" + (f"/{lm.group(3)}" if lm.group(2) == "list" and lm.group(3) else "")
+    elif path.startswith("film/"):
+        abort(400, "That's a single film page. Paste a list, a watchlist, or a studio, director or actor page.")
+    # Everything else (studio/, director/, actor/, films/..., etc.) is a page of film posters too.
+    bases = [f"https://letterboxd.com/{path}/"]
     items, seen = [], set()
-    for page in range(1, 61):
-        try:
-            html_ = _http_text(base + (f"page/{page}/" if page > 1 else ""))
-        except urllib.error.HTTPError as ex:
-            if page > 1 and ex.code == 404:
+    tried_ajax = False
+    while bases:
+        base = bases.pop(0)
+        for page in range(1, 61):
+            try:
+                html_ = _http_text(base + (f"page/{page}/" if page > 1 else ""))
+            except urllib.error.HTTPError as ex:
+                if page > 1 and ex.code == 404:
+                    break
+                if tried_ajax:
+                    break
+                abort(502, f"Letterboxd said {ex.code}. If the page is private or Letterboxd blocks the request, "
+                           "open it in your browser, press Ctrl+A then Ctrl+C, and use \"or paste a list\" instead.")
+            new = 0
+            for t, y in _lb_parse(html_):
+                if (_key(t), y) in seen:
+                    continue
+                seen.add((_key(t), y))
+                items.append({"title": t, "year": y})
+                new += 1
+            if page == 1 and not new and not tried_ajax:
+                # Some Letterboxd pages load their poster grid separately; follow that link.
+                tried_ajax = True
+                for u in list(dict.fromkeys(_re.findall(r'["\'](/(?:films/)?ajax/[^"\'\s<>]+)["\']', html_)))[:3]:
+                    if "/poster/" in u:
+                        continue
+                    bases.append("https://letterboxd.com" + _html.unescape(u).rstrip("/") + "/")
                 break
-            abort(502, f"Letterboxd said {ex.code}. If the list is private or Letterboxd blocks the request, "
-                       "export it as CSV (list page → Export) and paste or upload that instead.")
-        found = []
-        for pat in (r'data-item-full-display-name="([^"]+)"', r'data-item-name="([^"]+)"',
-                    r'alt="Poster for ([^"]+)"', r'data-film-name="([^"]+)"'):
-            found = _re.findall(pat, html_)
-            if found:
+            if not new or f"/page/{page + 1}/" not in html_:
                 break
-        new = 0
-        for raw in found:
-            name = _html.unescape(raw)
-            ym = _re.match(r"^(.*)\s\(((?:19|20)\d{2})\)$", name)
-            t, y = (ym.group(1), int(ym.group(2))) if ym else (name, None)
-            if (t, y) in seen:
-                continue
-            seen.add((t, y))
-            items.append({"title": t, "year": y})
-            new += 1
-        if not new or f"/page/{page + 1}/" not in html_:
+        if items:
             break
     if not items:
         abort(502, "Couldn't read any films from that Letterboxd page (it may have changed, or blocked the request). "
-                   "Export the list as CSV and paste it instead.")
+                   "Open it in your browser, press Ctrl+A then Ctrl+C, and use \"or paste a list\" instead.")
     return items
 
 
@@ -1659,7 +1699,7 @@ def api_wantlist():
     if url:
         items = _letterboxd_items(url) if "letterboxd.com" in url else _imdb_items(url) if "imdb.com" in url else None
         if items is None:
-            abort(400, "Paste a Letterboxd or IMDb list address, or the list itself.")
+            abort(400, "Paste a Letterboxd or IMDb address (list, watchlist, studio, director, actor), or the list itself.")
     elif text.strip():
         items = _text_items(text)
     else:
@@ -2714,7 +2754,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
  <section class="pane want" data-col="want">
   <div class="ph" onclick="toggleCol('want')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🎯</span><div><h2>Want list</h2><div class="tag">What's on your list that you don't have yet</div></div></div>
   <div class="body">
-   <div class="wl-in"><input id="wurl" placeholder="Paste a Letterboxd or IMDb list address" autocomplete="off" onkeydown="if(event.key=='Enter')wantCheck()">
+   <div class="wl-in"><input id="wurl" placeholder="Paste a Letterboxd or IMDb list, or a Letterboxd studio, director or actor page" autocomplete="off" onkeydown="if(event.key=='Enter')wantCheck()">
     <select id="wkind"><option value="movie">Movies</option><option value="tv">TV shows</option></select>
     <button class="sbtn" onclick="wantCheck()">Check</button></div>
    <div class="muted" style="margin:6px 2px"><span class="link" onclick="$('wtextwrap').style.display=$('wtextwrap').style.display=='none'?'block':'none'">or paste a list / CSV export</span></div>
