@@ -27,6 +27,7 @@ at home, including your phone.
 - **Seedbox:** browse your seedbox, tick what you want, and press the big button.
   You can also drop `.torrent` files onto the page.
 - **TV made easy:** shows and seasons go into `Show/Season 01` folders automatically.
+- **Find what you have:** type a name in the Plex PC search box to see which drive a show or movie is on, even when a show's seasons are split across drives. Click a result (or a season) to send new downloads there.
 - **Want list:** paste a Letterboxd or IMDb list to see what you don't have yet.
 - **Your layout:** drag the ⠿ handle (or tap ↑ ↓) to stack the left panels in the order you like.
 - **Updates itself:** a glowing button appears when there's a new version.

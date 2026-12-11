@@ -415,6 +415,9 @@ def run_job(job):
                 remote.close()
             if job.get("manual"):
                 save_resume()
+            with PLEX_INDEX_LOCK:  # the Plex PC search should see what just landed
+                for k in [k for k in PLEX_INDEX if str(job.get("dest", "")).lower().startswith(k.lower())]:
+                    PLEX_INDEX.pop(k, None)
 
 
 def human(n):
@@ -560,6 +563,138 @@ def api_find_show():
                 out.append({"folder": folder, "show": e.name, "seasons": seasons, "exact": have == want})
     out.sort(key=lambda m: not m["exact"])
     return jsonify(matches=out)
+
+
+# Plex PC search: a small cached index of every library drive's top-level folders,
+# so typing a name finds where a show or movie already lives, even split across drives.
+PLEX_INDEX = {}            # path -> {"t": time, "names": [...]} ; names None = drive offline
+PLEX_INDEX_LOCK = threading.Lock()
+PLEX_INDEX_TTL = 300
+VIDEO_EXT = {".mkv", ".mp4", ".avi", ".m4v", ".mov", ".wmv", ".ts", ".m2ts", ".webm", ".mpg", ".mpeg",
+             ".mp3", ".m4a", ".m4b", ".flac", ".aac", ".ogg", ".opus", ".epub", ".pdf"}
+
+
+def _scan_top(path):
+    """Top-level entries of one library folder: [(name, is_dir)]."""
+    base = real_path(path)
+    out = []
+    with os.scandir(base) as it:
+        for e in it:
+            if e.name.startswith((".", "$")) or e.name.lower() in ("system volume information", "recycler"):
+                continue
+            try:
+                out.append((e.name, e.is_dir()))
+            except OSError:
+                pass
+    return out
+
+
+def plex_index(refresh=False):
+    """{folder path: [(name, is_dir)] or None if offline}. Scans drives in parallel and gives up
+    on a drive after a few seconds, so a sleeping or disconnected drive never stalls the search."""
+    from concurrent.futures import ThreadPoolExecutor, wait
+    paths = []
+    for lib in CFG["libraries"].values():
+        for p in lib["paths"]:
+            if p not in paths:
+                paths.append(p)
+    now = time.time()
+    with PLEX_INDEX_LOCK:
+        todo = [p for p in paths if refresh or p not in PLEX_INDEX or now - PLEX_INDEX[p]["t"] > PLEX_INDEX_TTL]
+    if todo:
+        pool = ThreadPoolExecutor(max_workers=min(8, len(todo)))
+        futs = {pool.submit(_scan_top, p): p for p in todo}
+        wait(futs, timeout=6)
+        with PLEX_INDEX_LOCK:
+            for f, p in futs.items():
+                names = None
+                if f.done() and not f.exception():
+                    names = f.result()
+                # offline drives are retried sooner than the normal cache time
+                PLEX_INDEX[p] = {"t": now if names is not None else now - PLEX_INDEX_TTL + 30, "names": names}
+        pool.shutdown(wait=False)
+    with PLEX_INDEX_LOCK:
+        return {p: (PLEX_INDEX.get(p) or {}).get("names") for p in paths}
+
+
+def _words(s):
+    import re
+    return re.findall(r"[a-z0-9]+", s.lower().replace("&", " and ").replace("'", ""))
+
+
+def _media_count(path):
+    n = 0
+    try:
+        for root, dirs, files in os.walk(path):
+            n += sum(1 for f in files if os.path.splitext(f)[1].lower() in VIDEO_EXT)
+            if n > 2000:
+                break
+    except OSError:
+        pass
+    return n
+
+
+@app.get("/api/plex_search")
+def api_plex_search():
+    """Find folders (shows, movies, artists...) on every Plex library drive whose name matches."""
+    q = (request.args.get("q") or "").strip()
+    index = plex_index(refresh=request.args.get("refresh") == "1")
+    offline = [p for p, names in index.items() if names is None]
+    qw = _words(q)
+    if not qw:
+        return jsonify(groups=[], offline=offline)
+    qs = "".join(qw)
+    hits = []
+    for libname, lib in CFG["libraries"].items():
+        tv = any(k in libname.lower() for k in ("tv", "show", "anime", "series"))
+        for folder in lib["paths"]:
+            for name, is_dir in index.get(folder) or []:
+                nw = _words(name)
+                ns = "".join(nw)
+                if not (qs in ns or all(any(w.startswith(x) for w in nw) for x in qw)):
+                    continue
+                score = 0 if _norm_title(name) == _norm_title(q) else 1 if ns.startswith(qs) else 2
+                hits.append({"library": libname, "folder": folder, "name": name, "dir": is_dir,
+                             "tv": tv, "score": score})
+    hits.sort(key=lambda h: (h["score"], _norm_title(h["name"]), h["name"].lower()))
+    # group the same title together, so a show split over several drives reads as one entry
+    groups, order = {}, []
+    for h in hits:
+        key = (h["library"], _norm_title(h["name"]) or h["name"].lower())
+        if key not in groups:
+            if len(order) >= 25:
+                continue
+            groups[key] = {"title": h["name"], "library": h["library"], "tv": h["tv"], "places": []}
+            order.append(key)
+        groups[key]["places"].append(h)
+    out = []
+    for key in order:
+        g = groups[key]
+        detail = len(out) < 12  # look inside only the best matches, to stay quick on network drives
+        places = []
+        for h in g["places"]:
+            p = {"folder": h["folder"], "name": h["name"], "dir": h["dir"], "subs": []}
+            if h["dir"] and detail:
+                full = os.path.join(real_path(h["folder"]), h["name"])
+                try:
+                    subs = sorted((e.name for e in os.scandir(full) if e.is_dir()), key=str.lower)
+                except OSError:
+                    subs = []
+                if g["tv"]:
+                    p["subs"] = [{"name": s, "files": _media_count(os.path.join(full, s))} for s in subs]
+                    loose = 0
+                    try:
+                        loose = sum(1 for e in os.scandir(full) if e.is_file()
+                                    and os.path.splitext(e.name)[1].lower() in VIDEO_EXT)
+                    except OSError:
+                        pass
+                    p["files"] = loose + sum(s["files"] for s in p["subs"])
+                else:
+                    p["subs"] = [{"name": s} for s in subs]
+                    p["files"] = _media_count(full)
+            places.append(p)
+        out.append({"title": g["title"], "library": g["library"], "tv": g["tv"], "places": places})
+    return jsonify(groups=out, offline=offline)
 
 
 @app.get("/api/check")
@@ -3107,6 +3242,27 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .dd .se.on{color:var(--plex2)}
 .dd .new{color:var(--plex2);font-weight:600}
 .dd .lbl2{font-size:11px;color:var(--mut);padding:6px 10px 2px;text-transform:uppercase;letter-spacing:.8px}.subgrid.nos{grid-template-columns:1fr}.subgrid.nos #season{display:none}
+.psearch{position:relative;display:flex;gap:6px;align-items:center}
+.psearch .psi{position:absolute;left:11px;font-size:13px;opacity:.7;pointer-events:none}
+#psq{flex:1;padding:9px 11px 9px 32px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:14px}
+#psq:focus{outline:none;border-color:var(--plex)}
+.psre{background:#1a2030;border:1px solid var(--line);color:var(--mut);border-radius:10px;padding:7px 11px;cursor:pointer;font-size:15px}.psre:hover{color:var(--plex2)}
+#psres{max-height:44vh;overflow:auto;margin-top:6px}#psres:empty{display:none}
+.psg{background:#1a2030;border-radius:12px;padding:9px 11px;margin:6px 0}
+.psg .pt{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.psg .pt .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psg .pl{font-size:11px;color:var(--mut);background:#222a3b;border-radius:10px;padding:2px 8px;white-space:nowrap}
+.psg .split{color:#0b0e14;background:var(--warn)}
+.psp{margin-top:7px;padding:7px 9px;border-radius:9px;background:#141a27;cursor:pointer;border:1px solid transparent;transition:.15s}
+.psp:hover{border-color:var(--plex)}
+.psp .pp{font-family:Consolas,monospace;font-size:12.5px;display:flex;gap:8px;align-items:center}
+.psp .pp .w{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.psp .pp .c{font-family:"Segoe UI",sans-serif;font-size:11px;color:var(--mut);white-space:nowrap}
+.psp .use{font-family:"Segoe UI",sans-serif;font-size:11px;color:var(--plex2);white-space:nowrap}
+.psp .ss{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.psp .ss span{font-size:11.5px;padding:3px 8px;border-radius:8px;background:#222a3b;color:var(--txt);cursor:pointer}
+.psp .ss span:hover{background:var(--plex);color:#0b0e14}.psp .ss span i{font-style:normal;color:var(--mut);margin-left:4px}.psp .ss span:hover i{color:#3a2a00}
+.psnote{font-size:12px;color:var(--mut);margin:6px 2px}.psnote .new{color:var(--warn)}
 .subhint{font-size:12px;color:var(--mut);margin-top:6px;min-height:15px}.subhint .new{color:var(--warn)}.subhint .hit{color:var(--ok)}
 #show,#season{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:14px}
 .dest{margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(229,160,13,.08);border:1px dashed #6b5418;font-family:Consolas,monospace;font-size:13px;word-break:break-all}
@@ -3511,6 +3667,8 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  <section class="pane plex" data-col="plex">
   <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div><span class="plexctl"><span class="plexpill" id="plexpill" onclick="event.stopPropagation()" title="Plex Media Server"><i class="pdot"></i><span class="plab">Checking Plex...</span><label class="psw" title="Switch Plex Media Server on or off"><input type="checkbox" id="plexsw" onchange="plexPower(this)"><span></span></label></span><span class="plexpill arpill" id="arpill" onclick="event.stopPropagation()" title="Auto-restart: starts Plex again by itself if it crashes, closes or freezes"><span class="aric">🛟</span><span class="plab">Auto-restart</span><label class="psw" title="Switch auto-restart on or off"><input type="checkbox" id="arsw" onchange="setPlexWatch(this.checked)"><span></span></label></span></span></div>
   <div class="body">
+   <div class="psearch"><span class="psi">🔎</span><input id="psq" placeholder="Find a show or movie you already have..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape'){this.value='';psChanged()}"><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button></div>
+   <div id="psres"></div>
    <div class="lbl">1 · Library</div><div class="libs" id="libs"></div>
    <div class="lbl">2 · Drive</div><div id="drives"></div>
    <div class="lbl" id="sublbl">3 · Subfolder</div>
@@ -3935,6 +4093,30 @@ async function autoPlace(title){
  if(match){folder=match.folder;renderDrives();await loadSubs();$("show").value=match.show;await loadSeasons();$("season").value=seasonName(r.season,new Set(match.seasons))}
  else{$("show").value=r.show;await loadSeasons();$("season").value=seasonName(r.season,new Set())}
  showDest();return true}
+let psT,psData=[],psSeq=0;
+function psChanged(){clearTimeout(psT);psT=setTimeout(()=>psRun(false),220)}
+async function psRun(refresh){const q=$("psq").value.trim(),my=++psSeq;
+ if(!q&&!refresh){$("psres").innerHTML="";return}
+ if(refresh&&!q){$("psres").innerHTML=`<div class="psnote">Rescanning the drives...</div>`}
+ else if(!psData.length||refresh)$("psres").innerHTML=`<div class="psnote">Searching every drive...</div>`;
+ let d;try{d=await api("/api/plex_search?"+new URLSearchParams({q,refresh:refresh?"1":""}))}catch(e){if(my==psSeq)$("psres").innerHTML=`<div class="psnote">${esc(e.message)}</div>`;return}
+ if(my!=psSeq)return;psData=d.groups;
+ const off=d.offline.length?`<div class="psnote"><span class="new">Skipped (not available): ${d.offline.map(esc).join(", ")}</span></div>`:"";
+ if(!q){$("psres").innerHTML=`<div class="psnote">Drives rescanned.</div>`+off;return}
+ if(!psData.length){$("psres").innerHTML=`<div class="psnote">Nothing called “${esc(q)}” on the Plex PC yet.</div>`+off;return}
+ $("psres").innerHTML=psData.map((g,gi)=>{const drives=new Set(g.places.map(p=>p.folder.slice(0,2).toUpperCase()));
+  return `<div class="psg"><div class="pt"><span>${g.tv?"📺":"🎬"}</span><span class="nm" title="${esc(g.title)}">${esc(g.title)}</span>${drives.size>1?`<span class="pl split">split over ${drives.size} drives</span>`:""}<span class="pl">${esc(g.library)}</span></div>`+
+  g.places.map((p,pi)=>{const full=p.folder.replace(/[\\\/]+$/,"")+"\\"+p.name;
+   const cnt=p.files!=null?`<span class="c">${p.files} file${p.files==1?"":"s"}</span>`:"";
+   const ss=g.tv&&p.subs.length?`<div class="ss">${p.subs.map((x,si)=>`<span onclick="event.stopPropagation();psUse(${gi},${pi},${si})" title="Send new downloads into ${esc(full+"\\"+x.name)}">${esc(x.name)}${x.files!=null?`<i>· ${x.files}</i>`:""}</span>`).join("")}</div>`:"";
+   return `<div class="psp" onclick="psUse(${gi},${pi},-1)" title="${esc(full)}"><div class="pp"><span>💾</span><span class="w">${esc(full)}</span>${cnt}<span class="use">${g.tv&&p.dir?"use this":"pick drive"}</span></div>${ss}</div>`}).join("")+`</div>`}).join("")+off}
+async function psUse(gi,pi,si){const g=psData[gi],p=g&&g.places[pi];if(!p)return;
+ const li=libs.findIndex(l=>l.name==g.library);if(li<0)return;
+ if(lib!==libs[li])pickLib(li);
+ const f=lib.folders.find(x=>x.path==p.folder);if(f&&!f.ok)f.ok=true;
+ folder=p.folder;renderDrives();clearSub();await loadSubs();
+ if(g.tv&&p.dir){$("show").value=p.name;await loadSeasons();if(si>=0)$("season").value=p.subs[si].name;else{const ps=pickedSeason();if(ps)$("season").value=seasonName(ps,new Set(p.subs.map(x=>x.name)))}}
+ showDest();const d=$("dest");if(d){d.scrollIntoView({block:"nearest",behavior:"smooth"});d.animate([{boxShadow:"0 0 0 3px rgba(229,160,13,.7)"},{boxShadow:"0 0 0 0 rgba(229,160,13,0)"}],{duration:900})}}
 function showDest(){
  const sub=subPath().replace(/\//g,"\\");
  const show=$("show").value.trim(),season=$("season").value.trim(),tv=isTvLib();
