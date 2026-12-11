@@ -2586,9 +2586,9 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crumbs{font-size:13px;margin:12px 0 6px;color:var(--mut)}
 .crumbs span{cursor:pointer;color:var(--seed2)}
 .list{max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
-.row{display:grid;grid-template-columns:30px minmax(0,1fr) auto 80px 92px;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:14px;transition:background .15s}
+.row{display:grid;grid-template-columns:30px minmax(0,1fr) 72px 84px 150px;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:14px;transition:background .15s}
 .row:hover{background:#161c2a}.row.sel{background:rgba(124,92,255,.14)}
-.row .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .n{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
 .row .dir{cursor:pointer;color:#bfb2ff}
 .row .sz{text-align:right;color:var(--mut);font-size:12px}
 .row input{width:17px;height:17px;accent-color:var(--seed)}
@@ -2710,7 +2710,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 button.get.dim{opacity:.45;filter:saturate(.4)}
 .dd .it.editing{display:flex;gap:8px;align-items:center;cursor:default}.dd .it.editing .nm{flex:0 0 auto;width:auto}.dd .ddnew{flex:1;min-width:0;background:rgba(0,0,0,.3);border:1px solid #e5a00d;border-radius:8px;color:inherit;padding:5px 9px;font-size:13px;outline:none}
 .dd .ddhint{margin-left:auto;font-size:11px}
-.btn.cget.dim{opacity:.45;filter:saturate(.4)}.row .rx{display:flex;gap:6px;align-items:center;justify-content:flex-end}.row .rx .badge{white-space:nowrap}.rowget{padding:1px 9px!important;font-size:11px!important;vertical-align:middle}.badge.inplex{background:rgba(229,160,13,.16);color:#ffd27a}.inp{color:#ffd27a!important}
+.btn.cget.dim{opacity:.45;filter:saturate(.4)}.row .rx{display:flex;gap:6px;align-items:center;justify-content:flex-end}.row .rx .badge{white-space:nowrap}.rowget{vertical-align:middle}.badge.inplex{background:rgba(229,160,13,.16);color:#ffd27a}.inp{color:#ffd27a!important}
 .crow .nm{white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}.crow .cmeta{display:block;font-size:11px}
 .cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
 .cap{margin:12px 0 4px;border:1px solid var(--line);border-radius:16px;padding:12px 16px;background:linear-gradient(135deg,rgba(124,92,255,.08),rgba(76,201,240,.05));transition:border-color .2s,box-shadow .2s}
@@ -2782,7 +2782,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
  .reshead,.reshead.ranked{grid-template-columns:1fr 70px 58px}.reshead span:not(.l):not(:last-child){display:none}.reshead.ranked span.l:first-child{display:none}
  .reshead span[onclick*=seeders]{display:block!important}
  .get{padding:9px 0}
- .row,.sorthead{grid-template-columns:28px minmax(0,1fr) auto 64px}.row .dt,.sorthead span:nth-child(5){display:none}
+ .row,.sorthead{grid-template-columns:28px minmax(0,1fr) 60px 120px}.row .dt,.sorthead span:nth-child(4){display:none}
  #upd{left:8px;top:auto;bottom:12px;font-size:13px;padding:9px 14px}
  .mid{padding:8px 0!important}#go{width:110px;height:110px}#go .inner{width:94px;height:94px}
  .ver{display:none}
@@ -2802,7 +2802,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 #qclear:hover{background:var(--warn);color:#111}
 .ver{position:fixed;left:14px;bottom:10px;font-size:11px;color:#4b5468}
 .row .dt{text-align:right;color:var(--mut);font-size:12px}
-.sorthead{display:grid;grid-template-columns:30px minmax(0,1fr) auto 80px 92px;gap:8px;padding:6px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);background:#141a26;position:sticky;top:0;z-index:1}
+.sorthead{display:grid;grid-template-columns:30px minmax(0,1fr) 72px 84px 150px;gap:8px;padding:6px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);background:#141a26;position:sticky;top:0;z-index:1}
 .sorthead span{cursor:pointer;user-select:none}.sorthead span:hover{color:var(--txt)}
 .sorthead span.on{color:var(--seed2);font-weight:600}
 .sorthead .r{text-align:right}
@@ -3375,7 +3375,7 @@ async function load(path){
 let sortKey=localStorage.getItem("sortKey")||"mtime",sortDir=+(localStorage.getItem("sortDir")||-1);
 function renderSortHead(){
  const col=(k,l,cls="")=>`<span class="${cls} ${sortKey==k?"on":""}" onclick="setSort('${k}')">${l}${sortKey==k?(sortDir>0?" ▲":" ▼"):""}</span>`;
- $("sorthead").innerHTML=`<span></span>${col("name","Name")}<span></span>${col("size","Size","r")}${col("mtime","Added","r")}`;
+ $("sorthead").innerHTML=`<span></span>${col("name","Name")}${col("size","Size","r")}${col("mtime","Added","r")}<span></span>`;
 }
 function setSort(k){if(sortKey==k)sortDir=-sortDir;else{sortKey=k;sortDir=k=="name"?1:-1}
  localStorage.setItem("sortKey",sortKey);localStorage.setItem("sortDir",sortDir);renderSortHead();renderRows()}
@@ -3393,9 +3393,9 @@ function renderRows(){
   const hv=e.dir?"":inPlex[e.name],hb=hv=="movie"?'<span class="badge inplex" title="Already in your Plex library">🎬 In Plex</span>':hv=="show"?'<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Show in Plex</span>':"";
   if(busy&&picked.has(e.path))picked.delete(e.path);const on=picked.has(e.path);
   return `<div class="row ${on?"sel":""}"><input type=checkbox data-p="${esc(e.path)}" ${on?"checked":""} ${busy?'disabled title="Still downloading"':""} onchange="pick(this)">
-   <span class="n">${e.dir?`<span class="dir" data-p="${esc(e.path)}" onclick="load(this.dataset.p)">📁 ${qual(e.name)}${esc(e.name)}</span>`:"📄 "+qual(e.name)+esc(e.name)}${badge}</span>
-   <span class="rx">${e.dir?"":hb}${busy||e.dir?"":`<button class="btn sm cget rowget${hv=="movie"?" dim":""}" title="${hv=="movie"?"You already have this. Copy it anyway?":"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span>
-   <span class="sz">${e.dir?(t?fmt(t.size):""):fmt(e.size)}</span><span class="dt" title="${e.mtime?new Date(e.mtime*1000).toLocaleString():""}">${fdate(e.mtime)}</span></div>`}).join("")||'<div class="row"><span></span><span class="muted">Empty folder</span></div>';
+   <span class="n">${e.dir?`<span class="dir" data-p="${esc(e.path)}" onclick="load(this.dataset.p)">📁 ${qual(e.name)}${esc(e.name)}</span>`:"📄 "+qual(e.name)+esc(e.name)}</span>
+   <span class="sz">${e.dir?(t?fmt(t.size):""):fmt(e.size)}</span><span class="dt" title="${e.mtime?new Date(e.mtime*1000).toLocaleString():""}">${fdate(e.mtime)}</span>
+   <span class="rx">${!e.dir&&hb?hb:badge}${busy||e.dir?"":`<button class="btn sm cget rowget${hv=="movie"?" dim":""}" title="${hv=="movie"?"You already have this. Copy it anyway?":"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span></div>`}).join("")||'<div class="row"><span></span><span class="muted">Empty folder</span></div>';
  updateGo();checkInPlex();
 }
 let inPlex={},inPlexAsked=new Set();
