@@ -3113,6 +3113,8 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .dest b{font-family:"Segoe UI",sans-serif;color:var(--plex2)}
 .job{background:#1a2030;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:13px}
 .job .h{display:flex;justify-content:space-between;gap:8px}
+.job .jname{font-weight:700;font-size:14px;color:#e8ecf4;margin:6px 0 2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job .jmore summary{cursor:pointer;font-size:12px}.job .jmore ul{margin:4px 0 2px 18px;padding:0;font-size:12px;color:#c9d1e0;max-height:110px;overflow:auto}.job .jmore li{overflow-wrap:anywhere}
 .job pre{white-space:pre-wrap;font-size:11px;color:#a9b3c6;margin:6px 0 0;max-height:110px;overflow:auto}
 .st-running{color:var(--plex2)}.st-done{color:var(--ok)}.st-error{color:var(--warn)}
 /* search */
@@ -3563,7 +3565,7 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  <div class="acts"><button class="btn" onclick="closeConfirm()">Cancel</button><button class="btn go2" id="mgo" onclick="doCopy()">➜ Copy to Plex PC</button></div>
 </div></div>
 <script>
-let cur="",root="",picked=new Map(),libs=[],lib=null,folder="",tors=new Map(),lastEntries=null,showPaused=false,pendingCheck=null,openJ=new Set();
+let cur="",root="",picked=new Map(),libs=[],lib=null,folder="",tors=new Map(),lastEntries=null,showPaused=false,pendingCheck=null,openJ=new Set(),openM=new Set();
 const fmt=n=>{const u=["B","KB","MB","GB","TB"];let i=0;while(n>=1024&&i<4){n/=1024;i++}return (i?n.toFixed(1):n)+" "+u[i]};
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const $=id=>document.getElementById(id);
@@ -4119,6 +4121,11 @@ async function doCopy(){
   picked.clear();closeConfirm();renderRows();jobs();
  }catch(e){alert(e.message)}finally{$("mgo").disabled=false}
 }
+function baseName(p){p=String(p||"").replace(/[\\/]+$/,"");return p.split(/[\\/]/).pop()||p}
+function jobNames(j){const n=(j.items||[]).map(baseName);if(!n.length)return"";
+ const first=`<div class="jname" title="${esc(n.join("\n"))}">📄 ${esc(n[0])}</div>`;
+ if(n.length==1)return first;
+ return `${first}<details class="jmore" data-m="${j.id}" ${openM.has(j.id)?"open":""} ontoggle="this.open?openM.add(this.dataset.m):openM.delete(this.dataset.m)"><summary class="muted">and ${n.length-1} more</summary><ul>${n.slice(1).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`}
 async function jobs(){
  let d;try{d=await api("/api/jobs")}catch(e){return}
  lastJobs=d.jobs;renderNow();
@@ -4127,8 +4134,9 @@ async function jobs(){
  $("jobs").innerHTML=d.jobs.map(j=>{const pct=j.status=="done"?100:(j.bytes_total?Math.min(100,j.bytes_done/j.bytes_total*100):0);
   const icon={queued:"⏳",running:"🚚",done:"✅",error:"⚠️"}[j.status]||"";
   return `<div class="job"><div class="h"><span>${icon} ${libEmoji(j.library)} <b>${esc(j.library)}</b> · ${j.items.length} item(s)</span><span class="badge ${j.status=="done"?"done":j.status=="error"?"err":j.status=="running"?"inplex":""}">${{queued:"Waiting",running:"Copying",done:"✓ Done",error:"⚠ Problem"}[j.status]||j.status}</span></div>
+  ${jobNames(j)}
   <div class="muted" style="font-family:Consolas,monospace;margin:3px 0">→ ${esc(j.dest)}</div>
-  ${j.current?`<div class="muted">Now: ${esc(j.current)}</div>`:""}
+  ${j.current&&!(j.items.length==1&&baseName(j.current)==baseName(j.items[0]))?`<div class="muted">Now: ${esc(j.current)}</div>`:""}
   <div class="bar" style="margin:6px 0"><div style="width:${pct}%"></div></div>
   <span class="muted">${fmt(j.bytes_done)} of ${fmt(j.bytes_total)} (${pct.toFixed(0)}%)</span>
   <details data-j="${j.id}" ${openJ.has(j.id)?"open":""} ontoggle="this.open?openJ.add(this.dataset.j):openJ.delete(this.dataset.j)"><summary class="muted" style="cursor:pointer">Details</summary><pre>${esc(j.log.join("\n"))}</pre></details></div>`}).join("");
