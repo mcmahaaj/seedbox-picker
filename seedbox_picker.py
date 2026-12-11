@@ -2557,7 +2557,8 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .spin{display:inline-block;width:12px;height:12px;border:2px solid var(--seed2);border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-2px;margin-right:4px}.wi .ok{color:var(--ok);font-size:12px}
 .wi button{background:#253047;color:var(--txt);border:0;border-radius:9px;padding:5px 10px;cursor:pointer;font-size:12px}.wi button:hover{background:var(--seed);color:#0b0e14}
 .find .ph .ic{filter:drop-shadow(0 0 10px rgba(76,201,240,.6))}
-.leftcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+.leftcol,.rightcol{display:flex;flex-direction:column;gap:14px;min-width:0}
+.pane.xfer{border-top:3px solid var(--plex2)}.xfer .ph .ic{filter:drop-shadow(0 0 10px rgba(229,160,13,.5))}
 .pane.plex{border-top:3px solid var(--plex)}
 .ph{display:flex;align-items:center;gap:12px;padding:16px 18px;border-bottom:1px solid var(--line);background:var(--panel2)}
 .ph .ic{font-size:30px;filter:drop-shadow(0 0 10px rgba(124,92,255,.6))}
@@ -2959,6 +2960,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
   <div id="hubmsg"></div>
   <div class="pipe"><i></i><i></i><i></i><i></i><i></i><i></i></div>
  </div>
+ <div class="rightcol">
  <section class="pane plex" data-col="plex">
   <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div></div>
   <div class="body">
@@ -2969,9 +2971,13 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
     <input id="season" list="seasons" placeholder="Season" oninput="showDest()" autocomplete="off"><datalist id="seasons"></datalist></div>
    <div class="subhint" id="subhint"></div>
    <div class="dest" id="dest"></div>
-   <div class="lbl">Transfers to this PC</div><div id="jobs" class="muted">Nothing yet. Your copies will show up here.</div>
   </div>
  </section>
+ <section class="pane xfer" data-col="xfer">
+  <div class="ph" onclick="toggleCol('xfer')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🚚</span><div><h2>Transfers to this PC</h2><div class="tag">Copies from the seedbox, newest first</div></div></div>
+  <div class="body"><div id="jobs" class="muted">Nothing yet. Your copies will show up here.</div></div>
+ </section>
+ </div>
 </div>
 <button id="upd" onclick="doUpdate()">✨ Update available, click to install</button><div class="ver" id="ver"></div>
 <div class="modal" id="smodal"><div class="card">
