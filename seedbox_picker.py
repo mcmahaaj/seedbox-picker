@@ -881,8 +881,6 @@ def _label_others(tors):
                 holder = segs[segs.index(me) - 1]
                 break
     for t in tors:
-        if t.get("mine"):
-            continue
         segs = [x for x in (t.get("path") or "").replace("\\", "/").split("/") if x]
         who, ftp, item = "", "", ""
         if holder and holder in segs and segs.index(holder) + 1 < len(segs):
@@ -892,7 +890,8 @@ def _label_others(tors):
             item = posixpath.join(parent, *segs[i:]) if len(segs) > i + 1 else ""
         elif len(segs) >= 2:
             who = segs[-2]
-        t["who"] = _re.sub(r"(?i)[-_ ]?downloads?$", "", who) or who
+        if not t.get("mine"):
+            t["who"] = _re.sub(r"(?i)[-_ ]?downloads?$", "", who) or who
         t["ftp_dir"] = ftp
         t["ftp_path"] = item
 
@@ -2453,9 +2452,12 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 @media (max-width:1000px){.wrap{grid-template-columns:1fr}.mid{flex-direction:row!important;height:auto!important;padding:14px 0!important}.pipe{width:100%!important;height:10px!important}}
 .pane{background:var(--panel);border:1px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .pane.seed{border-top:3px solid var(--seed)}
+.pane.act{border-top:3px solid #a78bfa}
 .pane.find{border-top:3px solid var(--seed2)}
 .pane.want{border-top:3px solid var(--ok)}
 .want .ph .ic{filter:drop-shadow(0 0 10px rgba(61,220,151,.5))}
+.act .ph .ic{filter:drop-shadow(0 0 10px rgba(76,201,240,.55))}
+.pane.act:not(.collapsed)>.body:empty{display:none}
 .wl-in{display:flex;gap:8px}.wl-in input{flex:1;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:14px}
 .wl-in select{background:#1a2030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:0 8px}
 #wtext{width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-family:inherit}
@@ -2628,6 +2630,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crow{grid-template-columns:48px 86px minmax(0,1fr) 62px auto}.crow .who,.crow .kind{justify-self:start}
 .crow .nm{white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}.crow .cmeta{display:block;font-size:11px}
 .cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
+.crow.mine{grid-template-columns:86px minmax(0,1fr) 62px auto}.rech{margin-top:4px}
 .cchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.cchip{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--txt,#ddd);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
 .cchip span{color:var(--mut);margin-left:2px}.cchip.on{background:rgba(124,92,255,.25);border-color:#7c5cff;color:#fff}
 .crow .kind{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
@@ -2831,8 +2834,8 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
    </div>
   </div>
  </section>
- <section class="pane seed" data-col="seed">
-  <div class="ph" onclick="toggleCol('seed')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">☁️</span><div><h2>Seedbox</h2><div class="tag">Your downloads in the cloud</div></div><span class="grow"></span><button class="btn" onclick="event.stopPropagation();load(cur);torrents()">↻ Refresh</button></div>
+ <section class="pane act" data-col="act">
+  <div class="ph" onclick="toggleCol('act')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🆕</span><div><h2>Recently added</h2><div class="tag">New on your seedbox, downloading now, and what others are adding</div></div><span class="grow"></span><button class="btn" onclick="event.stopPropagation();torrents()">↻ Refresh</button></div>
   <div class="body">
    <div id="drop" style="display:none" onclick="document.getElementById('tfile').click()">
     <b>🧲 Drop .torrent files here</b> (or click) to start them on the seedbox
@@ -2840,6 +2843,11 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
     <div id="dropmsg"></div>
    </div>
    <div id="dlpanel"></div>
+  </div>
+ </section>
+ <section class="pane seed" data-col="seed">
+  <div class="ph" onclick="toggleCol('seed')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">☁️</span><div><h2>Seedbox files</h2><div class="tag">Browse your seedbox and pick what goes to Plex</div></div><span class="grow"></span><button class="btn" onclick="event.stopPropagation();load(cur);torrents()">↻ Refresh</button></div>
+  <div class="body">
    <div class="crumbs" id="crumbs"></div>
    <div class="list"><div class="sorthead" id="sorthead"></div><div id="rows"><div class="row"><span></span><span class="muted">Loading...</span></div></div></div>
   </div>
@@ -3034,6 +3042,7 @@ function paneInit(){const {g}=paneGroups();
  lc.addEventListener("dragover",e=>{if(!window._dragPane)return;e.preventDefault();e.dataTransfer.dropEffect="move";paneHover(e.clientY)});
  lc.addEventListener("drop",e=>{if(!window._dragPane)return;e.preventDefault();paneDrop(e.clientY)});
  let saved=[];try{saved=JSON.parse(localStorage.paneOrder||"[]")}catch(_){}
+ if(saved.includes("seed")&&!saved.includes("act"))saved.splice(saved.indexOf("seed"),0,"act");
  setPaneOrder(saved)}
 function paneTarget(y){const vis=[...document.querySelectorAll(".leftcol>section")].filter(s=>s.style.display!="none"&&paneKey(s)!=window._dragPane);
  for(const s of vis){const r=s.getBoundingClientRect();if(y<r.top+r.height/2)return {el:s,before:true}}
@@ -3298,7 +3307,7 @@ async function sendTorrents(files){
   setTimeout(torrents,1500);
  }catch(e){$("dropmsg").innerHTML=`<div class="warn">${esc(e.message)}</div>`}
 }
-function crowdGet(i){const t=(window._crowd||[])[i];if(!t||!t.ftp_path)return;
+function crowdGet(i,src){const t=((src=="r"?window._recent:window._crowd)||[])[i];if(!t||!t.ftp_path)return;
  const k=crowdKind(t.name)[1],want=k=="ktv"?/tv|show|series/i:k=="kmu"?/music/i:k=="kmv"?/movie|film/i:null;
  const li=want?libs.findIndex(l=>want.test(l.name)):-1;if(li>=0&&libs[li]!==lib)pickLib(li);
  picked.clear();document.querySelectorAll("#rows input[type=checkbox]").forEach(cb=>{cb.checked=false;const r=cb.closest(".row");if(r)r.classList.remove("sel")});
@@ -3321,6 +3330,13 @@ async function torrents(){
    <span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.down_rate?" · "+fmt(t.down_rate)+"/s":""}${t.active?"":" · paused"}</span></span></div>`).join("")+
   (paused.length?`<div class="link" onclick="showPaused=!showPaused;torrents()">${showPaused?"Hide":"Show"} ${paused.length} paused</div>`:"")}
  try{
+ const recent=d.torrents.filter(t=>t.mine!==false&&t.complete).sort((x,y)=>(y.added||0)-(x.added||0)).slice(0,window._recAll?40:6);
+ window._recent=recent;
+ if(recent.length){html+=`<div class="dlh rech">✨ Recently added to your seedbox</div>`+recent.map((t,i)=>{const k=crowdKind(t.name),when=t.added?ago(new Date(t.added*1000)):"";
+   return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span><span class="ok">✓ ready</span>`+
+   `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in Seedbox files" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
+   (t.ftp_path?`<button class="btn sm cget" title="Copy it to your Plex PC" onclick="crowdGet(${i},'r')">Get</button>`:"")+`</span></div>`}).join("")+
+  (d.torrents.filter(t=>t.mine!==false&&t.complete).length>6?`<div class="link" onclick="window._recAll=!window._recAll;torrents()">${window._recAll?"Show fewer":"Show more"}</div>`:"")}
  const crowd=localStorage.crowdOff?[]:d.torrents.filter(t=>t.mine===false).sort((x,y)=>(y.added||0)-(x.added||0)||(x.complete-y.complete));
  window._crowd=crowd;
  if(crowd.length){const nNew=crowd.filter(t=>t.added&&Date.now()/1000-t.added<86400).length,oRun=crowd.filter(t=>!t.complete&&t.active).length;
