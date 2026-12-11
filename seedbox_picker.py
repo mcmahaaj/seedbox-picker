@@ -3242,9 +3242,10 @@ function hub(){
   h=`<b>⬇ Seedbox downloading ${pct}%</b>${dl.length} item${dl.length>1?"s":""}${rate?" · "+fmt(rate)+"/s":""}<div class="bar"><div style="width:${pct}%"></div></div>`}
  $("hubmsg").innerHTML=h;
  const cpPct=run.length?(()=>{const t=run.reduce((a,j)=>a+(j.bytes_total||0),0),d=run.reduce((a,j)=>a+(j.bytes_done||0),0);return t?Math.round(100*d/t):0})():0;
- const dlPct=dl.length?Math.round(100*dl.reduce((a,t)=>a+t.size*t.pct/100,0)/Math.max(1,dl.reduce((a,t)=>a+t.size,0))):(gWait.length&&gWait[0].pct!=null?Math.round(gWait[0].pct):null);
- hubLabel=run.length?["Moving to server",cpPct+"%"]:gReady.length?["Getting ready","to move"]:(dl.length||gWait.length)?(dlPct==null?["Sending to","seedbox"]:["Downloading to seedbox",dlPct+"%"]):null;
- const nowName=(run.find(j=>j.current)||{}).current||(g[0]||{}).name||(dl[0]||{}).name||"";
+ // The Now bar only follows what you started here (Get, or copies). Other downloads on the seedbox show in the Seedbox panel.
+ const mine=gWait.filter(a=>a.pct!=null),dlPct=mine.length?Math.round(mine.reduce((x,a)=>x+a.pct,0)/mine.length):null;
+ hubLabel=run.length?["Moving to server",cpPct+"%"]:gReady.length?["Getting ready","to move"]:gWait.length?(dlPct==null?["Sending to","seedbox"]:["Downloading to seedbox",dlPct+"%"]):null;
+ const nowName=(run.find(j=>j.current)||{}).current||(g[0]||{}).name||"";
  const nw=$("now"),isCp=run.length>0||gReady.length>0;nw.classList.toggle("live",!!hubLabel);nw.classList.toggle("cp",!!hubLabel&&isCp);nw.classList.toggle("dl",!!hubLabel&&!isCp);
  if(hubLabel){nw.style.display="block";$("nowmini").innerHTML=`<span class="dot"></span>${esc(hubLabel[0])}${hubLabel[1]=="to move"?"":" "+esc(hubLabel[1])}<span class="nm">${esc(nowName)}</span>`;
   $("nowline").firstElementChild.style.width=(run.length?cpPct:gReady.length?100:(dlPct??8))+"%"}
