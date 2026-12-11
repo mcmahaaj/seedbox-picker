@@ -2708,6 +2708,8 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crow .ok{color:#3ddc97;font-size:12px}.crow .dlp{color:var(--seed2);font-size:12px}
 .btn.sm{padding:3px 10px;font-size:12px}
 .crow{grid-template-columns:76px 92px minmax(0,1fr) auto auto}.crow .who{max-width:76px}.crow .who,.crow .kind{justify-self:start}
+.hvb{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:rgba(229,160,13,.18);color:#ffd27a;margin-right:6px}
+button.get.dim{opacity:.45;filter:saturate(.4)}
 .btn.cget.dim{opacity:.45;filter:saturate(.4)}.row .rx{display:flex;gap:6px;align-items:center;justify-content:flex-end}.row .rx .badge{white-space:nowrap}.rowget{padding:1px 9px!important;font-size:11px!important;vertical-align:middle}.badge.inplex{background:rgba(229,160,13,.16);color:#ffd27a}.inp{color:#ffd27a!important}
 .crow .nm{white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}.crow .cmeta{display:block;font-size:11px}
 .cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
@@ -3089,10 +3091,10 @@ function sortRes(k){if(k==resSort)resDir=-resDir;else resDir=1;resSort=k;if(brow
 function showResults(list,ranked,note,keep){if(!keep&&browsing){resSort=bsort;resDir=1}resRanked=ranked;resNote=note||"";const cmp=RSORT[resSort]||RSORT.seeders;list=[...list].sort((a,b)=>cmp(a,b)*resDir);lastResults=list;
  const hd=[["size","Size"],["seeders","▲ Seeds"],["grabs","⤓ Snatched"]].map(([k,n])=>`<span class="${resSort==k?"on":""}" onclick="sortRes('${k}')" title="Click again to reverse">${n}${resSort==k?(resDir>0?" ▼":" ▲"):""}</span>`).join("");
  $("sres").innerHTML=(note?`<div class="muted" style="padding:6px 10px">${esc(note)}</div>`:"")+(list.length?`<div class="reshead ${ranked?"ranked":""}">${ranked?"<span class='l'>#</span>":""}<span class="l" style="cursor:pointer" onclick="sortRes('new')">${resSort=="new"?`<b style='color:var(--seed2)'>${resDir>0?"Newest first":"Oldest first"}</b>`:"Name · age"}</span>${hd}<span></span></div>`:"")+(list.length?list.map((r,i)=>`<div class="res ${ranked?"ranked":""}">${ranked?`<span class="rank">${i+1}</span>`:""}<div class="t"><div title="${esc(r.title)}">${qual(r.title)}${esc(r.title)}</div>
-   <div class="meta"><span class="ix">${esc(r.indexer)}</span>${esc(r.cats.filter(Boolean).join(" · "))}${r.date?" · "+ago(r.date):""}</div></div>
+   <div class="meta">${inPlex[r.title]?`<span class="hvb" title="${inPlex[r.title]=="show"?"This show is already in Plex (check you have these episodes)":"Already in your Plex library"}">${inPlex[r.title]=="show"?"📺 Show in Plex":"🎬 Have it"}</span>`:""}<span class="ix">${esc(r.indexer)}</span>${esc(r.cats.filter(Boolean).join(" · "))}${r.date?" · "+ago(r.date):""}</div></div>
    <span class="sz">${fmt(r.size)}</span><span class="seed" title="seeders / leechers">▲${r.seeders}</span><span class="grab" title="times snatched">⤓${r.grabs||0}</span>
-   <button class="get" id="get${i}" onclick="grab(${i})">Get</button></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
- qClearShow()}
+   <button class="get${inPlex[r.title]=="movie"?" dim":""}" id="get${i}" onclick="grab(${i})" ${inPlex[r.title]=="movie"?'title="You already have this. Get it anyway?"':""}>Get</button></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
+ qClearShow();checkInPlex(list.map(r=>r.title))}
 function qClearShow(){$("qclear").style.display=($("q").value||!browsing)?"block":"none"}
 function clearSearch(){$("q").value="";lastResults=[];loadBrowse();qClearShow();$("q").focus()}
 function colState(){try{return JSON.parse(localStorage.collapsed||"{}")}catch(e){return{}}}
@@ -3370,20 +3372,20 @@ function renderRows(){
  if(!lastEntries)return;
  $("rows").innerHTML=sorted(lastEntries).map(e=>{const t=tors.get(e.name),busy=t&&!t.complete;
   const badge=t?(t.complete?'<span class="badge done">✓ ready</span>':`<span class="badge dl">⬇ ${t.pct}%</span>`):"";
-  const hv=inPlex[e.name],hb=hv=="movie"?'<span class="badge inplex" title="Already in your Plex library">🎬 In Plex</span>':hv=="show"?'<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Show in Plex</span>':"";
+  const hv=e.dir?"":inPlex[e.name],hb=hv=="movie"?'<span class="badge inplex" title="Already in your Plex library">🎬 In Plex</span>':hv=="show"?'<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Show in Plex</span>':"";
   if(busy&&picked.has(e.path))picked.delete(e.path);const on=picked.has(e.path);
   return `<div class="row ${on?"sel":""}"><input type=checkbox data-p="${esc(e.path)}" ${on?"checked":""} ${busy?'disabled title="Still downloading"':""} onchange="pick(this)">
    <span class="n">${e.dir?`<span class="dir" data-p="${esc(e.path)}" onclick="load(this.dataset.p)">📁 ${qual(e.name)}${esc(e.name)}</span>`:"📄 "+qual(e.name)+esc(e.name)}${badge}</span>
-   <span class="rx">${hb}${busy?"":`<button class="btn sm cget rowget${hv=="movie"?" dim":""}" title="${hv=="movie"?"You already have this. Copy it anyway?":"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span>
+   <span class="rx">${e.dir?"":hb}${busy||e.dir?"":`<button class="btn sm cget rowget${hv=="movie"?" dim":""}" title="${hv=="movie"?"You already have this. Copy it anyway?":"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span>
    <span class="sz">${e.dir?(t?fmt(t.size):""):fmt(e.size)}</span><span class="dt" title="${e.mtime?new Date(e.mtime*1000).toLocaleString():""}">${fdate(e.mtime)}</span></div>`}).join("")||'<div class="row"><span></span><span class="muted">Empty folder</span></div>';
  updateGo();checkInPlex();
 }
 let inPlex={},inPlexAsked=new Set();
 async function checkInPlex(extra){const names=(extra||(lastEntries||[]).map(e=>e.name)).filter(n=>!inPlexAsked.has(n)&&!/^\./.test(n));if(!names.length)return;
  names.forEach(n=>inPlexAsked.add(n));
- try{const d=await api("/api/inplex",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names})});if(d.pending){names.forEach(n=>inPlexAsked.delete(n));clearTimeout(window._inpT);window._inpT=setTimeout(()=>{checkInPlex();if(window._lastTorD)checkInPlex(window._lastTorD.torrents.filter(t=>t.complete).map(t=>t.name).slice(0,80))},4000);return}
+ try{const d=await api("/api/inplex",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names})});if(d.pending){names.forEach(n=>inPlexAsked.delete(n));clearTimeout(window._inpT);window._inpT=setTimeout(()=>{checkInPlex();if(lastResults&&lastResults.length)checkInPlex(lastResults.map(r=>r.title));if(window._lastTorD)checkInPlex(window._lastTorD.torrents.filter(t=>t.complete).map(t=>t.name).slice(0,80))},4000);return}
   Object.assign(inPlex,d.have);
-  if(Object.values(d.have).some(Boolean)){renderRows();if(window._lastTorD)renderDl(window._lastTorD)}}catch(e){names.forEach(n=>inPlexAsked.delete(n))}}
+  if(Object.values(d.have).some(Boolean)){renderRows();if(window._lastTorD)renderDl(window._lastTorD);if(lastResults&&lastResults.length&&lastResults.some(r=>d.have[r.title]))showResults(lastResults,resRanked,resNote,true)}}catch(e){names.forEach(n=>inPlexAsked.delete(n))}}
 async function getOne(path){
  picked.clear();picked.set(path,1);renderRows();
  const name=path.split("/").pop(),k=crowdKind(name)[1];
