@@ -2632,6 +2632,8 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
 .crow.mine{grid-template-columns:86px minmax(0,1fr) 62px auto}.rech{margin-top:4px}
 .cchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.cchip{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--txt,#ddd);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
+.crowdq{margin-left:auto;min-width:140px;flex:0 1 220px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:999px;color:inherit;padding:4px 12px;font-size:12px;outline:none}
+.crowdq:focus{border-color:#7c5cff}
 .cchip span{color:var(--mut);margin-left:2px}.cchip.on{background:rgba(124,92,255,.25);border-color:#7c5cff;color:#fff}
 .crow .kind{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
 .kind.ktv{background:rgba(76,201,240,.18);color:#9fe3ff}.kind.kmv{background:rgba(229,160,13,.18);color:#ffd27a}
@@ -3342,9 +3344,11 @@ async function torrents(){
  if(crowd.length){const nNew=crowd.filter(t=>t.added&&Date.now()/1000-t.added<86400).length,oRun=crowd.filter(t=>!t.complete&&t.active).length;
   const f=localStorage.crowdF||"all",cnt={};crowd.forEach(t=>{const k=crowdKind(t.name)[1];cnt[k]=(cnt[k]||0)+1});
   const chips=[["all","All",crowd.length],["kmv","🎬 Movies",cnt.kmv],["ktv","📺 TV",cnt.ktv],["kmu","🎵 Music",cnt.kmu],["kot","📁 Other",cnt.kot]].filter(c=>c[2]);
-  const flt=crowd.filter(t=>f=="all"||crowdKind(t.name)[1]==f),list=flt.slice(0,window._crowdAll?300:12);
+  const q=(window._crowdQ||"").toLowerCase().split(/\s+/).filter(Boolean),norm=n=>n.toLowerCase().replace(/[._]+/g," ");
+  const flt=crowd.filter(t=>(f=="all"||crowdKind(t.name)[1]==f)&&q.every(w=>norm(t.name).includes(w)||(t.who||"").toLowerCase()==w)),list=flt.slice(0,window._crowdAll||q.length?300:12);
   html+=`<details class="crowd"${localStorage.crowdOpen?" open":""} ontoggle="localStorage.crowdOpen=this.open?1:''"><summary><span class="ct">👥 On this seedbox</span><span class="muted"> what others are adding${nNew?` · <b>${nNew} new today</b>`:""}${oRun?` · ${oRun} downloading`:""}</span><span class="crowdx" title="Turn this off (you can turn it back on in ⚙ Settings)" onclick="event.preventDefault();event.stopPropagation();localStorage.crowdOff='1';torrents()">✕</span></summary>`+
-  `<div class="cchips">${chips.map(c=>`<button class="cchip${f==c[0]?" on":""}" onclick="localStorage.crowdF='${c[0]}';torrents()">${c[1]} <span>${c[2]}</span></button>`).join("")}</div>`+
+  `<div class="cchips">${chips.map(c=>`<button class="cchip${f==c[0]?" on":""}" onclick="localStorage.crowdF='${c[0]}';torrents()">${c[1]} <span>${c[2]}</span></button>`).join("")}<input id="crowdq" class="crowdq" placeholder="🔍 Search..." value="${esc(window._crowdQ||"")}" oninput="window._crowdQ=this.value;clearTimeout(window._cqT);window._cqT=setTimeout(torrents,200)" autocomplete="off"></div>`+
+  (q.length&&!flt.length?'<div class="muted" style="padding:6px 0">Nothing matches.</div>':"")+
   list.map(t=>{const i=crowd.indexOf(t),k=crowdKind(t.name);const st=t.complete?'<span class="ok">✓ ready</span>':`<span class="dlp">⬇ ${Math.round(t.pct)}%</span>`;
    const when=t.added?ago(new Date(t.added*1000)):"";
    return `<div class="crow"><span class="who" title="Their folder">${esc(t.who||"?")}</span><span class="kind ${k[1]}">${k[0]}</span>`+
@@ -3354,7 +3358,9 @@ async function torrents(){
   (flt.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+flt.length}</div>`:"")+`</details>`}
  }catch(e){console.error("seedbox feed",e)}
  if(!d.available&&d.error)html+=`<div class="muted">Download progress unavailable: ${esc(d.error)}</div>`;
- $("dlpanel").innerHTML=html;renderRows();hub();
+ const ae=document.activeElement,cqF=ae&&ae.id=="crowdq",cqS=cqF?[ae.selectionStart,ae.selectionEnd]:null;
+ $("dlpanel").innerHTML=html;
+ if(cqF&&$("crowdq")){const c=$("crowdq");c.focus();try{c.setSelectionRange(cqS[0],cqS[1])}catch(_){}}renderRows();hub();
 }
 function hub(){
  const run=lastJobs.filter(j=>j.status=="running"||j.status=="queued");
