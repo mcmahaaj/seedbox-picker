@@ -3071,6 +3071,8 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
 .housecats .puff{fill:#f4f6ff;stroke:#b9c1d6;stroke-width:.8;opacity:0;transform-box:fill-box;transform-origin:100% 100%}
 .housecats .cat[data-p=str] .puff{animation:yawnpuff 2s ease-out .3s both}
 @keyframes yawnpuff{0%{opacity:0;transform:scale(.2)}30%{opacity:.95;transform:scale(.9)}100%{opacity:0;transform:translate(-8px,-16px) scale(1.3)}}
+.housecats .cat.tuck{opacity:0;transform:translateY(30px);transition:opacity .4s,transform .4s,left 0s!important}
+.housecats .cat{transition-property:left,opacity,transform}
 @media (prefers-reduced-motion:reduce){.housecats .cat{transition:none}.housecats .cat.hop{animation:none}.housecats .pose,.housecats .zz{animation:none!important;transition:none}}
 </style></head><body>
 <div class="top"><button class="btn" style="position:absolute;right:18px;top:16px" onclick="openSettings()">⚙ Settings</button><h1><span class="s">☁ Seedbox</span> &nbsp;➜&nbsp; <span class="p">🖥 Plex PC</span></h1></div>
@@ -3742,7 +3744,14 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
  const face=(c,right)=>c.classList.toggle("r",!!right);
  const clear=c=>c.classList.remove("sleep","groom","lean-l","lean-r","wiggle","pounce","run","side","curl","roll");
  function wake(){cats.forEach(clear);gap.splice(0,3,-64,0,66)}
- const tgt=(c,x)=>Math.max(4,Math.min(W()-cw(c)-4,x-cw(c)/2)),eta=(c,x,spd)=>Math.max(350,Math.abs(tgt(c,x)-X(c))/(spd||80)*1000);
+ /* keep off the app: the parts of the strip covered by panels or buttons are off-limits */
+ function free(){const r=box.getBoundingClientRect(),top=r.bottom-130,bot=r.bottom,w=W(),bl=[];
+  document.querySelectorAll("section,#go,#hubmsg:not(:empty)").forEach(el=>{if(box.contains(el))return;const q=el.getBoundingClientRect();if(!q.width||!q.height||q.bottom<top||q.top>bot)return;bl.push([q.left-r.left-8,q.right-r.left+8])});
+  bl.sort((a,b)=>a[0]-b[0]);const fr=[];let x=0;for(const [a,b] of bl){if(a>x)fr.push([x,Math.min(a,w)]);x=Math.max(x,b)}if(x<w)fr.push([x,w]);return fr}
+ function spot(c,x,anyZone){const fr=free(),n=cw(c),fits=fr.filter(z=>z[1]-z[0]>=n+8);if(!fits.length)return null;
+  const cx=X(c)+n/2,home=fits.find(z=>cx>=z[0]&&cx<=z[1]);const pool=(!anyZone&&home)?[home]:fits;
+  let best=null,bd=1e9;for(const z of pool){const lo=z[0]+4,hi=z[1]-n-4,l=Math.max(lo,Math.min(hi,x-n/2)),d=Math.abs(l+n/2-x);if(d<bd){bd=d;best=l}}return best}
+ const tgt=(c,x)=>{const sp=spot(c,x);return sp==null?X(c):sp},bigZone=()=>{const fr=free();let z=[0,0];fr.forEach(f=>{if(f[1]-f[0]>z[1]-z[0])z=f});return z},eta=(c,x,spd)=>Math.max(350,Math.abs(tgt(c,x)-X(c))/(spd||80)*1000);
  /* walk (or trot when spd is high) to x at spd px/s; legs and bob match the pace */
  function go(c,x,spd,delay){spd=spd||80;delay=delay||0;const gid=c._gid=(c._gid||0)+1;
   sched(()=>{if(c._gid!==gid||leaving)return;const nx=tgt(c,x),old=X(c),ms=Math.max(350,Math.abs(nx-old)/spd*1000),up=c.dataset.p=="stand"?0:240;clear(c);P(c,"stand");
@@ -3759,22 +3768,22 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
  function doGroom(c){clear(c);P(c,"sit");void c.offsetWidth;c.classList.add("groom");sched(()=>c.classList.remove("groom"),1900)}
  const acts={
   wander(){let t=0;cats.forEach((c,i)=>{const x=X(c)+cw(c)/2+rnd(-220,220),d=i*rnd(200,700);t=Math.max(t,eta(c,x,70)+d);go(c,x,70,d)});return t+800},
-  chase(){const o=[0,1,2].sort(()=>Math.random()-.5);let t=0;
-   for(let k=0;k<3;k++){const x=Math.max(60,Math.min(W()-60,X(cats[o[0]])+rnd(-300,300)));o.forEach((ci,j)=>go(cats[ci],x+(j-1)*40,170,t+j*260));t+=2200}
+  chase(){const o=[0,1,2].sort(()=>Math.random()-.5),bz=bigZone();if(bz[1]-bz[0]<360)return 500;let t=0;
+   for(let k=0;k<3;k++){const x=Math.max(bz[0]+70,Math.min(bz[1]-70,X(cats[o[0]])+rnd(-300,300)));o.forEach((ci,j)=>go(cats[ci],x+(j-1)*40,170,t+j*260));t+=2200}
    return t+900},
   pounce(){const [a,b]=[0,1,2].sort(()=>Math.random()-.5);const ca=cats[a],cb=cats[b];clear(ca);clear(cb);P(ca,"stand");P(cb,"stand");face(cb,X(ca)>X(cb));cb.classList.add("wiggle");
    sched(()=>{go(ca,X(cb)+cw(cb)/2+(X(ca)<X(cb)?-30:30),260,0);sched(()=>{ca.classList.remove("run");ca.classList.add("pounce")},20)},700);
    sched(()=>{ca.classList.add("wiggle");cb.classList.add("wiggle")},1300);sched(()=>{clear(ca);clear(cb);settle(ca,800);settle(cb,1500)},2900);return 3200},
-  yarn(){let x=rnd(40,W()-40),rot=0,t=0;yarnEl.style.transition="none";yarnEl.style.left=(Math.random()<.5?-30:W()+10)+"px";void yarnEl.offsetWidth;yarnEl.style.transition="";yarnEl.classList.add("on");
+  yarn(){const bz=bigZone();if(bz[1]-bz[0]<300)return 500;let x=rnd(bz[0]+40,bz[1]-40),rot=0,t=0;yarnEl.style.transition="none";yarnEl.style.left=(Math.random()<.5?-30:W()+10)+"px";void yarnEl.offsetWidth;yarnEl.style.transition="";yarnEl.classList.add("on");
    const bounces=3+Math.floor(Math.random()*3);
-   for(let k=0;k<bounces;k++){const tx=k==0?x:Math.max(40,Math.min(W()-40,x+rnd(-260,260)));sched(()=>{const from=parseFloat(yarnEl.style.left)||0;rot+=(tx-from)*3;yarnEl.style.left=(tx-12)+"px";yarnEl.querySelector(".spin").style.transform=`rotate(${rot}deg)`;
+   for(let k=0;k<bounces;k++){const tx=k==0?x:Math.max(bz[0]+40,Math.min(bz[1]-40,x+rnd(-260,260)));sched(()=>{const from=parseFloat(yarnEl.style.left)||0;rot+=(tx-from)*3;yarnEl.style.left=(tx-12)+"px";yarnEl.querySelector(".spin").style.transform=`rotate(${rot}deg)`;
      cats.forEach((c,i)=>go(c,tx+(i-1)*44,140,350+i*230));
      sched(()=>{const c=pick(cats);if(!c.classList.contains("run"))c.classList.add("pounce")},2000)},t);t+=2600}
    sched(()=>yarnEl.classList.remove("on"),t+400);return t+900},
   stretch(){doStretch(pick(cats));return 2200},
   groom(){doGroom(pick(cats));return 2200},
   sit(){const c=pick(cats);clear(c);P(c,"sit");return 1500},
-  cuddle(){wake();const m=Math.max(140,Math.min(W()-140,X(cats[1])+cw(cats[1])/2+rnd(-200,200)));let t=0;cats.forEach((c,i)=>{t=Math.max(t,eta(c,m+gap[i],80)+i*200+240);go(c,m+gap[i],80,i*200)});
+  cuddle(){const bz=bigZone();if(bz[1]-bz[0]<300)return 500;wake();const m=Math.max(bz[0]+140,Math.min(bz[1]-140,X(cats[1])+cw(cats[1])/2+rnd(-200,200)));let t=0;cats.forEach((c,i)=>{t=Math.max(t,eta(c,m+gap[i],80)+i*200+240);go(c,m+gap[i],80,i*200)});
    sched(()=>{cats.forEach(c=>lieDown(c));cats[0].classList.add("lean-r");cats[2].classList.add("lean-l")},t+200);
    sched(()=>cats.forEach((c,i)=>sched(()=>c.classList.add("sleep"),i*700)),t+1500);
    const d=t+rnd(11000,16000);sched(()=>{wake();cats.forEach(c=>{if(c.dataset.p=="lie"&&Math.random()<.5)doStretch(c)})},d);return d+300},
@@ -3788,7 +3797,7 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
    m.classList.add("on");clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove("on"),1400);c.classList.add("blink");setTimeout(()=>c.classList.remove("blink"),300);return 1500}};
  /* each cat lives its own life (explore, nap, groom, stretch, sit, meow, hop); now and then they get together to chase, play with yarn, pounce or cuddle */
  const solo={
-  explore(c){const x=rnd(60,W()-60),spd=rnd(55,90);go(c,x,spd,0);return eta(c,x,spd)+800},
+  explore(c){const x=rnd(60,W()-60),spd=rnd(55,90);if(Math.abs(tgt(c,x)-X(c))<20)return 1500;go(c,x,spd,0);return eta(c,x,spd)+800},
   nap(c){const d=rnd(6000,14000);lieDown(c,"sleep",d);return d},
   curl(c){const d=rnd(6000,12000);lieDown(c,"curl",d);return d},
   side(c){const d=rnd(5000,9000);lieDown(c,"side",d);return d},
@@ -3803,6 +3812,12 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
  function groupLoop(){const now=Date.now();if(now>=busyUntil&&!document.hidden&&out()&&Math.random()<.3){wake();busyUntil=now+acts[wpick(gw,gtot)]();cats.forEach(c=>c._busy=busyUntil+rnd(0,2000))}
   setTimeout(groupLoop,rnd(8000,15000))}
  setTimeout(soloLoop,3000);setTimeout(groupLoop,12000);
+ function guard(){if(out()){const fr=free();cats.forEach(c=>{const l=X(c),rr=l+cw(c),inZone=fr.some(z=>l>=z[0]-2&&rr<=z[1]+2);
+   if(inZone){c.classList.remove("tuck");return}
+   if(c._esc)return;const sp=spot(c,l+cw(c)/2,true);c._gid=(c._gid||0)+1;c.classList.remove("run");c.classList.add("tuck");if(sp==null)return;
+   /* slip away under the panel and pop out in the nearest open spot, never walking across the app */
+   c._esc=1;c._busy=Date.now()+3000;setTimeout(()=>{c.style.transition="none";c.style.left=sp+"px";clear(c);P(c,Math.random()<.5?"sit":"lie");void c.offsetWidth;c.classList.remove("tuck");c._esc=0},450)})}}
+ setInterval(guard,400);window.addEventListener("scroll",()=>{clearTimeout(guard._t);guard._t=setTimeout(guard,80)},{passive:true});
  /* unleash: trot in from the left edge; put away: stand up and trot off the right edge */
  function label(on){btn.textContent=on?"🧺 Put them away":"🐾 Unleash the beasts"}
  function setOut(on,quiet){try{localStorage.catsOn=on?"1":"0"}catch(e){}if(on||quiet)label(on);
