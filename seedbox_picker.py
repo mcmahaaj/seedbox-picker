@@ -743,13 +743,13 @@ def _transmission(method, args):
     raise RuntimeError("Transmission didn't accept the session")
 
 
-def _norm(h, name, size, left, rate, active=True, done_flag=None, path=""):
+def _norm(h, name, size, left, rate, active=True, done_flag=None, path="", added=0):
     left = max(int(left or 0), 0)
     size = int(size or 0)
     return {"hash": h, "name": name, "size": size, "done": size - left,
             "pct": round(100.0 * (size - left) / size, 1) if size else 0,
             "complete": bool(done_flag) if done_flag is not None else (size > 0 and left == 0),
-            "left": left, "active": active, "down_rate": int(rate or 0), "path": path or ""}
+            "left": left, "active": active, "down_rate": int(rate or 0), "path": path or "", "added": int(added or 0)}
 
 
 def _other_client_list():
@@ -757,21 +757,22 @@ def _other_client_list():
     if t == "qbittorrent":
         return [_norm(x["hash"], x["name"], x.get("size") or x.get("total_size"), x.get("amount_left"), x.get("dlspeed"),
                       not str(x.get("state", "")).startswith("paused"),
-                      x.get("amount_left", 1) == 0 and (x.get("size") or 0) > 0, x.get("content_path") or x.get("save_path"))
+                      x.get("amount_left", 1) == 0 and (x.get("size") or 0) > 0, x.get("content_path") or x.get("save_path"),
+                      x.get("added_on"))
                 for x in json.loads(_qbit("/api/v2/torrents/info").decode("utf-8", "replace"))]
     if t == "deluge":
         res = _deluge("core.get_torrents_status", {}, ["name", "total_wanted", "total_done", "download_payload_rate",
-                                                         "is_finished", "state", "save_path"]) or {}
+                                                         "is_finished", "state", "save_path", "time_added"]) or {}
         return [_norm(h, x["name"], x.get("total_wanted"), (x.get("total_wanted") or 0) - (x.get("total_done") or 0),
                       x.get("download_payload_rate"), x.get("state") != "Paused", x.get("is_finished"),
-                      (x.get("save_path") or "").rstrip("/") + "/" + x["name"])
+                      (x.get("save_path") or "").rstrip("/") + "/" + x["name"], x.get("time_added"))
                 for h, x in res.items()]
     if t == "transmission":
         res = _transmission("torrent-get", {"fields": ["hashString", "name", "sizeWhenDone", "leftUntilDone",
-                                                       "rateDownload", "status", "percentDone", "downloadDir"]})
+                                                       "rateDownload", "status", "percentDone", "downloadDir", "addedDate"]})
         return [_norm(x["hashString"], x["name"], x.get("sizeWhenDone"), x.get("leftUntilDone"), x.get("rateDownload"),
                       x.get("status") != 0, x.get("percentDone") == 1 and (x.get("sizeWhenDone") or 0) > 0,
-                      (x.get("downloadDir") or "").rstrip("/") + "/" + x["name"])
+                      (x.get("downloadDir") or "").rstrip("/") + "/" + x["name"], x.get("addedDate"))
                 for x in res.get("torrents", [])]
     raise RuntimeError(f"Unknown torrent app type {t!r}")
 
@@ -825,6 +826,7 @@ def rutorrent_list():
                 "active": f[3] == "1",
                 "down_rate": int(f[12]) if str(f[12]).isdigit() else 0,
                 "path": f[25] if len(f) > 25 and isinstance(f[25], str) else "",
+                "added": next((int(f[i]) for i in (35, 26, 21) if len(f) > i and str(f[i]).isdigit() and int(f[i]) > 0), 0),
             })
         except (IndexError, ValueError, TypeError):
             continue
@@ -856,7 +858,38 @@ def api_torrents():
         p = "/" + (t.get("path") or "").replace("\\", "/").strip("/") + "/"
         t["mine"] = (not own or any(d in p for d in own) or t["name"].lower() in mine_names)
         out.append(t)
+    _label_others(out)
     return jsonify(available=torrents is not None, error=err, torrents=out, waiting=waiting, own_known=bool(own))
+
+
+def _label_others(tors):
+    """On a shared seedbox, say whose folder each other download is in ("GR" for GRdownloads) and where
+    to find it over FTP, so it can be opened in the Seedbox panel."""
+    sb = CFG["seedbox"]
+    base = "/" + (sb.get("seedbox_base") or "").replace("\\", "/").strip("/")
+    me = base.rstrip("/").rsplit("/", 1)[-1] if base != "/" else ""
+    parent = posixpath.dirname(base.rstrip("/")) or "/"
+    # Find the folder that holds everyone's folders, as the torrent app names it (e.g. "files").
+    holder = None
+    if me:
+        for t in tors:
+            segs = [x for x in (t.get("path") or "").replace("\\", "/").split("/") if x]
+            if me in segs and segs.index(me) > 0:
+                holder = segs[segs.index(me) - 1]
+                break
+    for t in tors:
+        if t.get("mine"):
+            continue
+        segs = [x for x in (t.get("path") or "").replace("\\", "/").split("/") if x]
+        who, ftp = "", ""
+        if holder and holder in segs and segs.index(holder) + 1 < len(segs):
+            i = segs.index(holder) + 1
+            who = segs[i]
+            ftp = posixpath.join(parent, *segs[i:-1]) if len(segs) > i + 1 else posixpath.join(parent, who)
+        elif len(segs) >= 2:
+            who = segs[-2]
+        t["who"] = _re.sub(r"(?i)[-_ ]?downloads?$", "", who) or who
+        t["ftp_dir"] = ftp
 
 
 def _own_dirs():
@@ -2578,7 +2611,20 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .tog{background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer;padding:4px 8px;border-radius:8px;transition:transform .2s}
 .tog:hover{color:var(--txt);background:#253047}
 .collapsed .tog{transform:rotate(-90deg)}
-.othdl{margin-top:8px}.othdl summary{cursor:pointer;font-size:13px}.tor.oth{opacity:.6}
+.crowd{margin:10px 0 4px;border:1px solid var(--line);border-radius:12px;background:linear-gradient(135deg,rgba(124,92,255,.08),rgba(76,201,240,.05));padding:8px 12px}
+.crowd summary{cursor:pointer;font-size:13px;list-style:none}.crowd summary::-webkit-details-marker{display:none}
+.crowd summary::before{content:"▸ ";color:var(--mut)}.crowd[open] summary::before{content:"▾ "}
+.crowd .ct{font-weight:700}.crowd b{color:var(--seed2)}
+.crow{display:grid;grid-template-columns:auto 1fr auto auto auto;gap:10px;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,.05);font-size:13px}
+.crow:first-of-type{border-top:0}
+.crow .who{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(124,92,255,.22);color:#cfc3ff;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crow .ok{color:#3ddc97;font-size:12px}.crow .dlp{color:var(--seed2);font-size:12px}
+.btn.sm{padding:3px 10px;font-size:12px}
+.crow{grid-template-columns:48px 86px 1fr auto 62px auto}.crow .who,.crow .kind{justify-self:start}
+.crow .kind{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
+.kind.ktv{background:rgba(76,201,240,.18);color:#9fe3ff}.kind.kmv{background:rgba(229,160,13,.18);color:#ffd27a}
+.kind.kmu{background:rgba(61,220,151,.16);color:#9ff0c9}.kind.kot{background:rgba(255,255,255,.08);color:var(--mut)}
+.crowd summary{display:flex;align-items:center;gap:4px}.crowdx{margin-left:auto;color:var(--mut);padding:0 6px;border-radius:6px;cursor:pointer}.crowdx:hover{background:rgba(255,255,255,.08)}
 .pane.collapsed>.body{display:none}.pane.collapsed>.ph{border-bottom:0}
 .ph .mv{display:flex;align-items:center;gap:2px;margin-left:auto;opacity:.55;transition:opacity .2s}
 .ph:hover .mv,.ph .mv:focus-within{opacity:1}
@@ -2825,6 +2871,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 <button id="upd" onclick="doUpdate()">✨ Update available, click to install</button><div class="ver" id="ver"></div>
 <div class="modal" id="smodal"><div class="card">
  <h3 style="margin:0 0 6px">⚙ Settings</h3>
+ <label style="display:flex;gap:10px;align-items:center;margin:8px 0 4px;cursor:pointer"><input type="checkbox" id="crowdon" onchange="localStorage.crowdOff=this.checked?'':'1';torrents()"><span>👥 Show what others on a shared seedbox recently added <span class="muted">(only appears if your seedbox is shared)</span></span></label>
  <div class="lbl">🔍 Tracker search (Prowlarr)</div>
  <div class="pxbox"><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn go2 pxgo" onclick="pxSetup()">⚡ Set up Prowlarr for me</button><span class="muted pxhint">Finds Prowlarr on this PC, or installs it, and connects it. No keys to copy.</span></div>
  <div class="pxstat"></div>
@@ -2956,7 +3003,7 @@ function paneVisibleOrder(){return paneGroups().order}  /* Discover always shows
 function setPaneOrder(ord,flash){const {lc,g,order}=paneGroups();const full=ord.filter(k=>g[k]).concat(order.filter(k=>!ord.includes(k)));
  full.forEach(k=>g[k].forEach(el=>lc.appendChild(el)));localStorage.paneOrder=JSON.stringify(full);paneArrows();
  if(flash)(g[flash]||[]).forEach(el=>{el.classList.remove("moved");void el.offsetWidth;el.classList.add("moved")})}
-function paneArrows(){const vis=paneVisibleOrder();document.querySelectorAll(".leftcol>section .mv").forEach(m=>{const k=m.dataset.k,i=vis.indexOf(k);
+function paneArrows(){const vis=paneVisibleOrder();document.querySelectorAll(".leftcol>section>.ph>.mv").forEach(m=>{const k=m.dataset.k,i=vis.indexOf(k);
  m.querySelector(".up").disabled=i<=0;m.querySelector(".dn").disabled=i<0||i>=vis.length-1})}
 function paneMove(k,d){const vis=paneVisibleOrder(),i=vis.indexOf(k),j=i+d;if(i<0||j<0||j>=vis.length)return;
  const {order}=paneGroups();const a=order.indexOf(k),b=order.indexOf(vis[j]);order.splice(a,1);order.splice(b,0,k);setPaneOrder(order,k)}
@@ -3068,7 +3115,7 @@ async function pxPoll(once){try{const st=await api("/api/prowlarr/setup");pxShow
   if(st.done&&!once){const se=await api("/api/search_enabled");if(se.enabled){$("nosearch").style.display="none";$("findpane").style.display="block";loadBrowse()}}
   if(st.running)setTimeout(()=>pxPoll(false),2000)}catch(e){}}
 async function pxSetup(){try{await api("/api/prowlarr/setup",{method:"POST"});pxPoll(false)}catch(e){alert(e.message)}}
-async function openSettings(){
+async function openSettings(){$("crowdon").checked=!localStorage.crowdOff;
  const s=await api("/api/settings");$("s_url").value=s.prowlarr_url;$("s_key").value="";$("s_upd").value=s.update_source;
  let opts="";try{const f=await api("/api/seedbox_folders");opts=f.folders.map(p=>`<option value="${esc(p)}">`).join("")}catch(e){}
  $("s_dirs").innerHTML=`<datalist id="sfolders">${opts}</datalist>`+Object.entries(s.seedbox_dirs).map(([n,d])=>`<div style="display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;margin:4px 0"><span>${libEmoji(n)} ${esc(n)}</span><input class="sdir" list="sfolders" data-n="${esc(n)}" value="${esc(d)}" placeholder="/files/..." style="padding:8px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)"></div>`).join("");
@@ -3242,6 +3289,11 @@ async function sendTorrents(files){
   setTimeout(torrents,1500);
  }catch(e){$("dropmsg").innerHTML=`<div class="warn">${esc(e.message)}</div>`}
 }
+function crowdKind(n){
+ if(/\bS\d{1,2}(E\d{1,3})?\b|\bseason[ ._-]?\d|\bcomplete[ ._-]series\b|\b\d{1,2}x\d{2}\b/i.test(n))return["📺 TV","ktv"];
+ if(/\b(flac|mp3|320kbps|discography|album)\b/i.test(n))return["🎵 Music","kmu"];
+ if(/\b(19|20)\d{2}\b/.test(n))return["🎬 Movie","kmv"];
+ return["📁 Other","kot"]}
 async function torrents(){
  let d;try{d=await api("/api/torrents")}catch(e){return}
  tors=new Map(d.torrents.map(t=>[t.name,t]));
@@ -3253,9 +3305,16 @@ async function torrents(){
   shown.map(t=>`<div class="tor"><div class="bar"><div style="width:${t.pct}%"></div></div><span>${t.pct}%</span>
    <span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.down_rate?" · "+fmt(t.down_rate)+"/s":""}${t.active?"":" · paused"}</span></span></div>`).join("")+
   (paused.length?`<div class="link" onclick="showPaused=!showPaused;torrents()">${showPaused?"Hide":"Show"} ${paused.length} paused</div>`:"")}
- if(others.length){const oRun=others.filter(t=>t.active).length;
-  html+=`<details class="othdl"${window._othOpen?" open":""} ontoggle="window._othOpen=this.open"><summary class="muted">${others.length} other download${others.length>1?"s":""} on this seedbox, not in your folders${oRun?` (${oRun} running)`:""}</summary>`+
-  others.map(t=>`<div class="tor oth"><div class="bar"><div style="width:${t.pct}%"></div></div><span>${t.pct}%</span><span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.active?"":" · paused"}</span></span></div>`).join("")+`</details>`}
+ const crowd=localStorage.crowdOff?[]:d.torrents.filter(t=>t.mine===false).sort((x,y)=>(y.added||0)-(x.added||0)||(x.complete-y.complete));
+ if(crowd.length){const nNew=crowd.filter(t=>t.added&&Date.now()/1000-t.added<86400).length,oRun=crowd.filter(t=>!t.complete&&t.active).length;
+  const list=crowd.slice(0,window._crowdAll?200:12);
+  html+=`<details class="crowd"${localStorage.crowdOpen?" open":""} ontoggle="localStorage.crowdOpen=this.open?1:''"><summary><span class="ct">👥 On this seedbox</span><span class="muted"> what others are adding${nNew?` · <b>${nNew} new today</b>`:""}${oRun?` · ${oRun} downloading`:""}</span><span class="crowdx" title="Turn this off (you can turn it back on in ⚙ Settings)" onclick="event.preventDefault();event.stopPropagation();localStorage.crowdOff='1';torrents()">✕</span></summary>`+
+  list.map(t=>{const st=t.complete?'<span class="ok">✓ ready</span>':`<span class="dlp">⬇ ${Math.round(t.pct)}%</span>`;
+   const when=t.added?ago(new Date(t.added*1000)):"";
+   const k=crowdKind(t.name);
+   return `<div class="crow"><span class="who" title="Their folder">${esc(t.who||"?")}</span><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}</span><span class="muted">${fmt(t.size)}${when?" · "+when:""}</span>${st}`+
+    (t.ftp_dir?`<button class="btn sm" title="Show it in the seedbox list so you can copy it to Plex" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+`</div>`}).join("")+
+  (crowd.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+crowd.length}</div>`:"")+`</details>`}
  if(!d.available&&d.error)html+=`<div class="muted">Download progress unavailable: ${esc(d.error)}</div>`;
  $("dlpanel").innerHTML=html;renderRows();hub();
 }
