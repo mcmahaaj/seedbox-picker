@@ -1332,56 +1332,123 @@ def _age_days(iso):
         return None
 
 
+class _BrowseError(Exception):
+    pass
+
+
+BROWSE_CACHE_PATH = os.path.join(APP_DIR, "browse_cache.json")
+_BROWSE_BUSY = set()
+_BROWSE_LOCK = threading.Lock()
+
+
+def _browse_fetch(cat, days):
+    """Newest uploads in a category from every indexer, via Prowlarr. Slow (several pages per tracker)."""
+    base, key = prowlarr_cfg()
+    pages = 6 if days <= 1 else 10 if days <= 3 else 15 if days <= 7 else 20
+    seen, items, note = set(), [], ""
+    for page in range(pages):
+        params = [("query", ""), ("type", "search"), ("limit", "100"), ("offset", str(page * 100))]
+        params += [("categories", c) for c in BROWSE_CATS[cat]]
+        try:
+            raw, _ = prowlarr_get(f"{base}/api/v1/search?{urllib.parse.urlencode(params)}", key, timeout=90)
+        except urllib.error.HTTPError as ex:
+            if items:
+                break
+            raise _BrowseError(f"Prowlarr said {ex.code} {ex.reason}" + (" (check api_key)" if ex.code == 401 else ""))
+        except Exception as ex:
+            if items:
+                break
+            raise _BrowseError(f"Could not reach Prowlarr at {base} ({ex}). Is it running on your main PC?")
+        new = [r for r in _prowlarr_results(raw) if r["guid"] not in seen]
+        if not new:
+            break
+        for r in new:
+            seen.add(r["guid"])
+        items += new
+        ages = [a for a in (_age_days(r["date"]) for r in new) if a is not None]
+        if ages and min(ages) > days:
+            break  # this page is already older than the window
+    ages = [a for a in (_age_days(r["date"]) for r in items) if a is not None]
+    if ages and max(ages) < days * 0.8:
+        note = f"Your trackers' feeds only reached back {max(ages):.0f} day(s), so this shows that much."
+        if max(ages) < 1:
+            note = f"Your trackers' feeds only reached back {max(ages) * 24:.0f} hours, so this shows that much."
+    _BROWSE_CACHE[(cat, days)] = (time.time(), items, note)
+    _save_browse_cache()
+    return items, note
+
+
+def _save_browse_cache():
+    """Keep the last results on disk so Discover shows something instantly after a restart or update."""
+    try:
+        data = [[c, d, t, items, note] for (c, d), (t, items, note) in list(_BROWSE_CACHE.items())]
+        tmp = BROWSE_CACHE_PATH + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.replace(tmp, BROWSE_CACHE_PATH)
+    except Exception as ex:
+        print(f"[discover] couldn't save cache: {ex}")
+
+
+def _load_browse_cache():
+    try:
+        with open(BROWSE_CACHE_PATH, "r", encoding="utf-8") as f:
+            for c, d, t, items, note in json.load(f):
+                _BROWSE_CACHE.setdefault((c, float(d)), (t, items, note))
+    except Exception:
+        pass
+
+
+def _browse_refresh_bg(cat, days):
+    with _BROWSE_LOCK:
+        if (cat, days) in _BROWSE_BUSY:
+            return
+        _BROWSE_BUSY.add((cat, days))
+
+    def run():
+        try:
+            _browse_fetch(cat, days)
+        except Exception as ex:
+            print(f"[discover] background refresh failed: {ex}")
+        finally:
+            with _BROWSE_LOCK:
+                _BROWSE_BUSY.discard((cat, days))
+    threading.Thread(target=run, daemon=True).start()
+
+
 @app.get("/api/browse")
 def api_browse():
-    """What's new on your trackers in a category, newest uploads from each tracker's own
-    browse/RSS feed via Prowlarr, then ranked. Cached 10 minutes to go easy on the trackers."""
-    base, key = prowlarr_cfg()
+    """What's new on your trackers in a category, ranked. Shows the last results straight away
+    (even from before a restart) and refreshes them in the background when they're over 10 minutes old."""
+    prowlarr_cfg()
     cat = request.args.get("cat", "movies")
     if cat not in BROWSE_CATS:
         abort(400, "Unknown category")
     days = max(0.5, min(float(request.args.get("days") or 1), 30))
     ck = (cat, days)
+    if not _BROWSE_CACHE:
+        _load_browse_cache()
     hit = _BROWSE_CACHE.get(ck)
-    if hit and time.time() - hit[0] < 600 and not request.args.get("refresh"):
+    updating = False
+    if hit:
         items, note = hit[1], hit[2]
+        if time.time() - hit[0] >= 600 or request.args.get("refresh"):
+            _browse_refresh_bg(cat, days)
+            updating = True
+        elif (cat, days) in _BROWSE_BUSY:
+            updating = True
     else:
-        pages = 6 if days <= 1 else 10 if days <= 3 else 15 if days <= 7 else 20
-        seen, items, note = set(), [], ""
-        for page in range(pages):
-            params = [("query", ""), ("type", "search"), ("limit", "100"), ("offset", str(page * 100))]
-            params += [("categories", c) for c in BROWSE_CATS[cat]]
-            try:
-                raw, _ = prowlarr_get(f"{base}/api/v1/search?{urllib.parse.urlencode(params)}", key, timeout=90)
-            except urllib.error.HTTPError as ex:
-                if items:
-                    break
-                abort(502, f"Prowlarr said {ex.code} {ex.reason}" + (" (check api_key)" if ex.code == 401 else ""))
-            except Exception as ex:
-                if items:
-                    break
-                abort(502, f"Could not reach Prowlarr at {base} ({ex}). Is it running on your main PC?")
-            new = [r for r in _prowlarr_results(raw) if r["guid"] not in seen]
-            if not new:
-                break
-            for r in new:
-                seen.add(r["guid"])
-            items += new
-            ages = [a for a in (_age_days(r["date"]) for r in new) if a is not None]
-            if ages and min(ages) > days:
-                break  # this page is already older than the window
-        ages = [a for a in (_age_days(r["date"]) for r in items) if a is not None]
-        if ages and max(ages) < days * 0.8:
-            note = f"Your trackers' feeds only reached back {max(ages):.0f} day(s), so this shows that much."
-            if max(ages) < 1:
-                note = f"Your trackers' feeds only reached back {max(ages) * 24:.0f} hours, so this shows that much."
-        _BROWSE_CACHE[ck] = (time.time(), items, note)
+        try:
+            items, note = _browse_fetch(cat, days)
+        except _BrowseError as ex:
+            abort(502, str(ex))
     win = [r for r in items if (_age_days(r["date"]) or 0) <= days]
     sort = request.args.get("sort", "seeders")
     keyf = {"seeders": lambda r: (r["seeders"], r["grabs"]), "grabs": lambda r: (r["grabs"], r["seeders"]),
             "new": lambda r: r["date"]}.get(sort, lambda r: r["seeders"])
     win.sort(key=keyf, reverse=True)
-    return jsonify(results=win[:60], total=len(win), note=note)
+    return jsonify(results=win[:60], total=len(win), note=note, updating=updating,
+                   age=int(time.time() - _BROWSE_CACHE.get(ck, (time.time(),))[0]))
 
 
 # --------------------------------------------------------------------------
@@ -2919,6 +2986,21 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .tor .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.tor .cmeta{display:block;font-size:11px}
 .job .h{align-items:center}
 .cbtns,.rx,.rget,.wb{gap:6px}
+
+/* Loading: Pix bobs and waves a wand while skeleton rows shimmer */
+.pixload{padding:12px 10px 6px}.pl-top{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.pl-pix{width:58px;height:58px;animation:pixbob 1.4s ease-in-out infinite;filter:drop-shadow(0 6px 14px rgba(124,92,255,.45))}
+.compact .pl-pix{width:40px;height:40px}
+@keyframes pixbob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-7px) rotate(4deg)}}
+.pl-msg{font-weight:700;font-size:14px;background:linear-gradient(90deg,var(--seed2),#a78bfa,var(--plex2),var(--seed2));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:textflow 3s linear infinite}
+.pl-sub{font-size:12px;margin-top:2px}
+.pl-dots{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}.pl-dots i{width:5px;height:5px;border-radius:50%;background:#a78bfa;animation:pldot 1s infinite}
+.pl-dots i:nth-child(2){animation-delay:.15s}.pl-dots i:nth-child(3){animation-delay:.3s}
+@keyframes pldot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+.sk{display:grid;grid-template-columns:minmax(0,1fr) 70px 64px;gap:14px;align-items:center;padding:11px 4px;border-top:1px solid rgba(255,255,255,.04)}
+.sk span{height:12px;border-radius:7px;background:linear-gradient(90deg,#1c2334 0%,#2a3350 40%,#1c2334 80%);background-size:300% 100%;animation:skshim 1.3s ease-in-out infinite}
+.sk .sk-c{height:24px;border-radius:9px}
+@keyframes skshim{0%{background-position:100% 0}100%{background-position:0 0}}
 </style></head><body>
 <div class="top"><button class="btn" style="position:absolute;right:18px;top:16px" onclick="openSettings()">⚙ Settings</button><h1><span class="s">☁ Seedbox</span> &nbsp;➜&nbsp; <span class="p">🖥 Plex PC</span></h1></div>
 <div class="sub">Pick on the left · choose where it goes on the right · hit the button in the middle. Nothing is ever deleted or overwritten.</div>
@@ -2963,7 +3045,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
   <div class="ph" onclick="toggleCol('seed')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">☁️</span><div><h2>Seedbox files</h2><div class="tag">Browse your seedbox and pick what goes to Plex</div></div><span class="grow"></span><button class="btn" onclick="event.stopPropagation();load(cur);torrents()">↻ Refresh</button></div>
   <div class="body">
    <div class="crumbs" id="crumbs"></div>
-   <div class="list"><div class="sorthead" id="sorthead"></div><div id="rows"><div class="row"><span></span><span class="muted">Loading...</span></div></div></div>
+   <div class="list"><div class="sorthead" id="sorthead"></div><div id="rows"></div></div>
   </div>
  </section>
  <section class="pane want" data-col="want">
@@ -3077,11 +3159,12 @@ function libForCat(k){const want={movies:"movie",tv:"tv",anime:"anime",music:"mu
 function setB(what,v){if(what=="cat"){bcat=v;localStorage.bcat=v;const i=libForCat(v);if(i>=0&&libs[i]!==lib)pickLib(i)}
  if(what=="days"){bdays=v;localStorage.bdays=v}if(what=="sort"){bsort=v;localStorage.bsort=v}renderDisc();loadBrowse()}
 let browseSeq=0;
-async function loadBrowse(refresh){
+async function loadBrowse(refresh,quiet){
  browsing=true;$("disc").style.display="block";renderDisc();const my=++browseSeq;
- $("sres").innerHTML='<div class="muted" style="padding:10px">🔥 Checking what\'s hot on your trackers... (longer time ranges take a little longer)</div>';
+ if(!quiet)$("sres").innerHTML=pixLoader("Pix is checking what's hot on your trackers…","Longer time ranges take a little longer",5);
  try{const d=await api("/api/browse?"+new URLSearchParams({cat:bcat,days:bdays,sort:bsort,...(refresh?{refresh:1}:{})}));if(my!=browseSeq||!browsing)return;
-  showResults(d.results,true,d.note)}
+  showResults(d.results,true,d.note+(d.updating?(d.note?" · ":"")+"Showing results from "+Math.max(1,Math.round(d.age/60))+" min ago, updating…":""));
+  clearTimeout(window._brT);if(d.updating&&(window._brN=(refresh?0:(window._brN||0))+1)<20)window._brT=setTimeout(()=>{if(my==browseSeq&&browsing)loadBrowse(false,true)},8000);else window._brN=0}
  catch(e){if(my==browseSeq)$("sres").innerHTML=`<div class="warn" style="padding:10px">${esc(e.message)}</div>`}
 }
 function ago(iso){let h=(Date.now()-new Date(iso))/36e5;if(isNaN(h))return"";h=Math.max(h,0);return h<1?Math.max(1,Math.round(h*60))+"m ago":h<48?Math.round(h)+"h ago":Math.round(h/24)+"d ago"}
@@ -3094,7 +3177,7 @@ let wantItems=[],wantShow="missing";
 function wantFile(f){if(!f)return;const r=new FileReader();r.onload=()=>{$("wtext").value=r.result;$("wurl").value="";wantCheck()};r.readAsText(f)}
 async function wantCheck(){
  const text=$("wtext").value,useText=$("wtextwrap").style.display!="none"&&text.trim(),url=useText?"":$("wurl").value.trim();if(url)localStorage.wurl=url;
- $("wsum").innerHTML='<div class="muted" style="margin:10px 2px">🎯 Reading the list and checking your Plex folders... (big lists take a minute)</div>';$("wres").innerHTML="";
+ $("wsum").innerHTML=pixLoader("Pix is reading your list and checking Plex…","Big lists take a minute",4);$("wres").innerHTML="";
  try{const d=await api("/api/wantlist",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,text:useText?text:"",kind:$("wkind").value})});
   wantItems=d.items.map((x,i)=>({...x,n:i+1}));wantD={...d,items:null};wantSave();wantSummary(d.have);
  }catch(e){$("wsum").innerHTML=`<div class="warn" style="margin:10px 2px">${esc(e.message)}</div>`;if(/Ctrl\+A/.test(e.message)){$("wtextwrap").style.display="block";$("wtext").focus()}}
@@ -3179,7 +3262,7 @@ async function loadIndexerNames(){try{if(indexers===null)indexers=(await api("/a
 async function doSearch(){
  const q=$("q").value.trim();if(!q){clearSearch();return}
  browsing=false;browseSeq++;$("disc").style.display="none";const my=++searchSeq,cat=$("qcat").value;
- $("sres").innerHTML='<div class="muted" style="padding:10px">🔎 Searching your trackers...</div>';qClearShow();
+ $("sres").innerHTML=pixLoader("Pix is searching your trackers…","",5);qClearShow();
  if(indexers===null){try{indexers=(await api("/api/indexers")).indexers}catch(e){indexers=[]}}
  const ixs=indexers.length>1?indexers:[{id:"",name:"your trackers"}];
  const st=Object.fromEntries(ixs.map(i=>[i.id,"⏳"]));let all=[],errs=[];const t0=Date.now();
@@ -3385,10 +3468,12 @@ function showDest(){
  $("subhint").innerHTML=hint;
  $("dest").innerHTML=folder?`<b>Lands in:</b> ${esc(folder+(sub?(folder.endsWith("\\")?"":"\\")+sub:""))}`:`<span class="warn">No drive available for this library</span>`;
 }
+function pixLoader(msg,sub,rows,compact){return `<div class="pixload${compact?" compact":""}"><div class="pl-top"><img src="/pix.svg" alt="" class="pl-pix"><div><div class="pl-msg">${esc(msg)}<span class="pl-dots"><i></i><i></i><i></i></span></div>${sub?`<div class="muted pl-sub">${esc(sub)}</div>`:""}</div></div>`+
+ Array.from({length:rows||0},(_,i)=>`<div class="sk"><span class="sk-a" style="width:${[62,48,71,55,66][i%5]}%"></span><span class="sk-b"></span><span class="sk-c"></span></div>`).join("")+`</div>`}
 let loadSeq=0;
 async function load(path){
  const box=$("rows").closest(".list"),my=++loadSeq,first=!lastEntries;
- if(first)$("rows").innerHTML='<div class="row"><span></span><span class="muted">Loading...</span></div>';
+ if(first)$("rows").innerHTML=pixLoader("Opening your seedbox…","",4,true);
  const h0=box.getBoundingClientRect().height;box.classList.add("loading");
  const done=()=>{if(my!=loadSeq)return;box.classList.remove("loading");
   // keep the old height, then glide to the new one
@@ -4344,6 +4429,12 @@ def main():
     n = resume_jobs()
     if n:
         print(f"Picking up {n} copy job(s) that a restart interrupted.")
+    p = CFG.get("prowlarr") or {}
+    if p.get("url") and p.get("api_key"):  # warm up Discover so the first look is instant
+        _load_browse_cache()
+        _browse_refresh_bg("movies", 1.0)
+        for c in ("movies", "tv"):
+            _have_index("movie" if c == "movies" else "tv")
     from waitress import serve  # production-grade server that works well on Windows
 
     serve(app, host=CFG["listen_host"], port=port, threads=8)
