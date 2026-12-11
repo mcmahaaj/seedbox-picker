@@ -1393,7 +1393,11 @@ def _lb_parse(html_):
     return []
 
 
+_LB_DIAG = {}
+
+
 def _letterboxd_items(url):
+    _LB_DIAG.clear()
     m = _re.match(r"https?://(?:www\.)?letterboxd\.com/([^?#]+)", url.strip())
     if not m:
         abort(400, "That doesn't look like a Letterboxd address.")
@@ -1429,10 +1433,13 @@ def _letterboxd_items(url):
             if page == 1 and not new and not tried_ajax:
                 # Some Letterboxd pages load their poster grid separately; follow that link.
                 tried_ajax = True
+                _LB_DIAG.update(first=f"{len(html_)} bytes, title: " + (_re.search(r"<title>(.*?)</title>", html_, _re.S) or [None, "?"])[1].strip()[:80])
                 for u in list(dict.fromkeys(_re.findall(r'["\'](/(?:films/)?ajax/[^"\'\s<>]+)["\']', html_)))[:3]:
                     if "/poster/" in u:
                         continue
                     bases.append("https://letterboxd.com" + _html.unescape(u).rstrip("/") + "/")
+                if not lm:   # known places Letterboxd serves the poster grid for browse pages
+                    bases += [f"https://letterboxd.com/films/ajax/{path}/", f"https://letterboxd.com/{path}/films/"]
                 break
             if not new or f"/page/{page + 1}/" not in html_:
                 break
@@ -1440,7 +1447,8 @@ def _letterboxd_items(url):
             break
     if not items:
         abort(502, "Couldn't read any films from that Letterboxd page (it may have changed, or blocked the request). "
-                   "Open it in your browser, press Ctrl+A then Ctrl+C, and use \"or paste a list\" instead.")
+                   "Open it in your browser, press Ctrl+A then Ctrl+C, and use \"or paste a list\" instead. "
+                   f"[details: {_LB_DIAG.get('first', 'no page')}]")
     return items
 
 
