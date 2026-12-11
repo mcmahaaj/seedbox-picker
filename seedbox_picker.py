@@ -1028,6 +1028,24 @@ def auto_map_seedbox_dirs():
     return found
 
 
+@app.get("/api/seedbox_target")
+def api_seedbox_target():
+    """Where Get will save on the seedbox for a library, in the same order send_torrent uses."""
+    lib = CFG["libraries"].get(request.args.get("library", "")) or {}
+    sdir = (lib.get("seedbox_dir") or "").strip()
+    has_app = bool((CFG.get("rutorrent") or {}).get("url"))
+    watch = (CFG["seedbox"].get("watch_dir") or "").strip()
+    if sdir and has_app and CFG["seedbox"].get("home"):
+        return jsonify(where=sdir, kind="folder")
+    if has_app and not watch:
+        d = _client_default_dir()
+        home = (CFG["seedbox"].get("home") or "").rstrip("/")
+        if d and home and d.startswith(home + "/"):
+            d = d[len(home):]
+        return jsonify(where=d, kind="default")
+    return jsonify(where=watch, kind="watch")
+
+
 @app.get("/api/seedbox_folders")
 def api_seedbox_folders():
     base = CFG["seedbox"].get("seedbox_base") or CFG["seedbox"]["downloads_dir"]
@@ -3580,7 +3598,7 @@ function renderDisc(){
  $("dtitle").textContent=(bsort=="new"?"Newest in ":"Top ")+c[2];$("dsub").textContent=`from the past ${r[1].replace("24 hrs","day").replace(/^1 /,"")}, on your trackers`;
 }
 function libForCat(k){const want={movies:"movie",tv:"tv",anime:"anime",music:"music",audiobooks:"audio",books:"book"}[k];if(!want)return -1;
- return libs.findIndex(l=>{const n=l.name.toLowerCase();return want=="tv"?(n.includes("tv")||n.includes("show")):n.includes(want)})}
+ return libs.findIndex(l=>{const n=l.name.toLowerCase();return want=="tv"?(n.includes("tv")||n.includes("show")):want=="book"?n.includes("book")&&!n.includes("audio"):n.includes(want)})}
 function setB(what,v){if(what=="cat"){bcat=v;localStorage.bcat=v;const i=libForCat(v);if(i>=0&&libs[i]!==lib)pickLib(i)}
  if(what=="days"){bdays=v;localStorage.bdays=v}if(what=="sort"){bsort=v;localStorage.bsort=v}renderDisc();loadBrowse()}
 let browseSeq=0;
@@ -3699,12 +3717,22 @@ async function doSearch(){
   paint()}));
  if(my==searchSeq&&!all.length&&errs.length)$("sres").innerHTML=`<div class="warn" style="padding:10px">${esc(errs.join(" · "))}</div>`;
 }
+const KIND_LABEL={movies:"a movie",tv:"a TV show",anime:"anime",music:"music",audiobooks:"an audiobook",books:"a book"};
+function resultKind(r,rel){const c=(r.cats||[]).join(" ").toLowerCase();
+ if(c.includes("anime"))return "anime";if(c.includes("audiobook"))return "audiobooks";if(c.includes("audio")||c.includes("music"))return "music";
+ if(c.includes("tv"))return "tv";if(c.includes("movie"))return "movies";if(c.includes("book"))return "books";
+ return rel?"tv":""}
 async function grab(i){
  const r=lastResults[i];if(!folder){alert("Pick a drive on the Plex PC side first.");return}
+ const rel=parseRelease(r.title),kc=resultKind(r,rel),kl=KIND_LABEL[kc]||"";
+ let nolib="";if(kc){let ki=libForCat(kc);if(ki<0&&kc=="anime")ki=libForCat("tv");if(ki<0)nolib=`You don't have a ${kl} library, so it goes to ${lib.name}.`;else if(libs[ki]!==lib){pickLib(ki);await loadSubs()}}
  await autoPlace(r.title);
  const subfolder=subPath();
  const where=folder+(subfolder?"\\"+subfolder.replace(/\//g,"\\"):"");
- if(!confirm(`Get "${r.title}" (${fmt(r.size)})?\n\n1. Sends it to the seedbox to download\n2. When finished, copies it automatically to the Plex PC:\n   ${lib.name} → ${where}\n\nChange the library/drive on the right first if that's not where it should go.`))return;
+ let sb="";try{const t=await api("/api/seedbox_target?"+new URLSearchParams({library:lib.name}));
+  sb=t.kind=="folder"?`   ${t.where}`:t.kind=="default"?`   ${t.where||"your torrent app's default folder"} (no ${lib.name} folder set in ⚙ Settings)`:`   your torrent app's folder (sent via the watch folder ${t.where})`}catch(e){sb="   your torrent app's default folder"}
+ const kind=nolib?`This looks like ${kl}. ${nolib}`:kc=="tv"&&rel?`This looks like a TV show (${rel.show}, season ${rel.season}), so it goes to ${lib.name}.`:kc?`This looks like ${kl}, so it goes to ${lib.name}.`:`This goes to your ${lib.name} library.`;
+ if(!confirm(`Get "${r.title}" (${fmt(r.size)})?\n\n${kind}\n\n1. Downloads on your seedbox to:\n${sb}\n2. When finished, copies automatically to the Plex PC:\n   ${lib.name} → ${where}\n\nChange the library/drive on the right, or the seedbox folder in ⚙ Settings, if that's not right.`))return;
  const b=$("get"+i);b.disabled=true;b.textContent="...";$("mid").classList.add("dl");$("hubmsg").innerHTML="<b>⬇ Sending to the seedbox...</b>";hubLabel=["Sending to","seedbox"];updateGo();
  try{const d=await api("/api/grab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:r.url,title:r.title,library:lib.name,folder,subfolder})});
   b.textContent="✓";setTimeout(torrents,2000);autos();window.scrollTo({top:0,behavior:"smooth"});
