@@ -743,13 +743,13 @@ def _transmission(method, args):
     raise RuntimeError("Transmission didn't accept the session")
 
 
-def _norm(h, name, size, left, rate, active=True, done_flag=None):
+def _norm(h, name, size, left, rate, active=True, done_flag=None, path=""):
     left = max(int(left or 0), 0)
     size = int(size or 0)
     return {"hash": h, "name": name, "size": size, "done": size - left,
             "pct": round(100.0 * (size - left) / size, 1) if size else 0,
             "complete": bool(done_flag) if done_flag is not None else (size > 0 and left == 0),
-            "left": left, "active": active, "down_rate": int(rate or 0)}
+            "left": left, "active": active, "down_rate": int(rate or 0), "path": path or ""}
 
 
 def _other_client_list():
@@ -757,19 +757,21 @@ def _other_client_list():
     if t == "qbittorrent":
         return [_norm(x["hash"], x["name"], x.get("size") or x.get("total_size"), x.get("amount_left"), x.get("dlspeed"),
                       not str(x.get("state", "")).startswith("paused"),
-                      x.get("amount_left", 1) == 0 and (x.get("size") or 0) > 0)
+                      x.get("amount_left", 1) == 0 and (x.get("size") or 0) > 0, x.get("content_path") or x.get("save_path"))
                 for x in json.loads(_qbit("/api/v2/torrents/info").decode("utf-8", "replace"))]
     if t == "deluge":
         res = _deluge("core.get_torrents_status", {}, ["name", "total_wanted", "total_done", "download_payload_rate",
-                                                         "is_finished", "state"]) or {}
+                                                         "is_finished", "state", "save_path"]) or {}
         return [_norm(h, x["name"], x.get("total_wanted"), (x.get("total_wanted") or 0) - (x.get("total_done") or 0),
-                      x.get("download_payload_rate"), x.get("state") != "Paused", x.get("is_finished"))
+                      x.get("download_payload_rate"), x.get("state") != "Paused", x.get("is_finished"),
+                      (x.get("save_path") or "").rstrip("/") + "/" + x["name"])
                 for h, x in res.items()]
     if t == "transmission":
         res = _transmission("torrent-get", {"fields": ["hashString", "name", "sizeWhenDone", "leftUntilDone",
-                                                       "rateDownload", "status", "percentDone"]})
+                                                       "rateDownload", "status", "percentDone", "downloadDir"]})
         return [_norm(x["hashString"], x["name"], x.get("sizeWhenDone"), x.get("leftUntilDone"), x.get("rateDownload"),
-                      x.get("status") != 0, x.get("percentDone") == 1 and (x.get("sizeWhenDone") or 0) > 0)
+                      x.get("status") != 0, x.get("percentDone") == 1 and (x.get("sizeWhenDone") or 0) > 0,
+                      (x.get("downloadDir") or "").rstrip("/") + "/" + x["name"])
                 for x in res.get("torrents", [])]
     raise RuntimeError(f"Unknown torrent app type {t!r}")
 
@@ -846,7 +848,34 @@ def api_torrents():
                 remote.close()
         except Exception:
             pass
-    return jsonify(available=torrents is not None, error=err, torrents=torrents or [], waiting=waiting)
+    own = _own_dirs()
+    mine_names = {(a.get("name") or "").lower() for a in load_auto()}
+    out = []
+    for t in torrents or []:
+        t = dict(t)
+        p = "/" + (t.get("path") or "").replace("\\", "/").strip("/") + "/"
+        t["mine"] = (not own or any(d in p for d in own) or t["name"].lower() in mine_names)
+        out.append(t)
+    return jsonify(available=torrents is not None, error=err, torrents=out, waiting=waiting, own_known=bool(own))
+
+
+def _own_dirs():
+    """Folders on the seedbox that are yours: your library download folders (and their parent if it's
+    specific to you). Used to tell your downloads apart from other people's on a shared seedbox."""
+    sb = CFG["seedbox"]
+    shared = {"/" + (sb.get(k) or "").strip("/") for k in ("downloads_dir", "remote_root")} | {"/"}
+    # The seedbox shows paths differently over FTP and in the torrent app (/files/X vs /home/you/files/X),
+    # so compare the end of the path: the last two folders of a library folder, the last one of the base.
+    dirs = [(l.get("seedbox_dir"), 2) for l in CFG["libraries"].values() if l.get("seedbox_dir")]
+    dirs.append(((sb.get("seedbox_base") or "").strip(), 1))
+    out = []
+    for d, keep in dirs:
+        d = "/" + (d or "").replace("\\", "/").strip("/")
+        if d in shared:
+            continue
+        segs = [x for x in d.split("/") if x]
+        out.append("/" + "/".join(segs[-keep:]) + "/")
+    return list(dict.fromkeys(out))
 
 
 # --------------------------------------------------------------------------
@@ -2549,6 +2578,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .tog{background:none;border:0;color:var(--mut);font-size:16px;cursor:pointer;padding:4px 8px;border-radius:8px;transition:transform .2s}
 .tog:hover{color:var(--txt);background:#253047}
 .collapsed .tog{transform:rotate(-90deg)}
+.othdl{margin-top:8px}.othdl summary{cursor:pointer;font-size:13px}.tor.oth{opacity:.6}
 .pane.collapsed>.body{display:none}.pane.collapsed>.ph{border-bottom:0}
 .ph .mv{display:flex;align-items:center;gap:2px;margin-left:auto;opacity:.55;transition:opacity .2s}
 .ph:hover .mv,.ph .mv:focus-within{opacity:1}
@@ -3215,19 +3245,23 @@ async function sendTorrents(files){
 async function torrents(){
  let d;try{d=await api("/api/torrents")}catch(e){return}
  tors=new Map(d.torrents.map(t=>[t.name,t]));
- const active=d.torrents.filter(t=>!t.complete),running=active.filter(t=>t.active),paused=active.filter(t=>!t.active);
+ const allActive=d.torrents.filter(t=>!t.complete),active=allActive.filter(t=>t.mine!==false),others=allActive.filter(t=>t.mine===false);
+ const running=active.filter(t=>t.active),paused=active.filter(t=>!t.active);
  const shown=showPaused?active:running;let html="";
  if(d.waiting.length)html+=`<div class="muted">⏳ Waiting for the seedbox to pick up: ${d.waiting.map(esc).join(", ")}</div>`;
  if(active.length){html+=`<div class="dlh">⬇ Downloading on seedbox</div>`+(shown.length?"":'<div class="muted">Nothing downloading right now.</div>')+
   shown.map(t=>`<div class="tor"><div class="bar"><div style="width:${t.pct}%"></div></div><span>${t.pct}%</span>
    <span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.down_rate?" · "+fmt(t.down_rate)+"/s":""}${t.active?"":" · paused"}</span></span></div>`).join("")+
   (paused.length?`<div class="link" onclick="showPaused=!showPaused;torrents()">${showPaused?"Hide":"Show"} ${paused.length} paused</div>`:"")}
+ if(others.length){const oRun=others.filter(t=>t.active).length;
+  html+=`<details class="othdl"${window._othOpen?" open":""} ontoggle="window._othOpen=this.open"><summary class="muted">${others.length} other download${others.length>1?"s":""} on this seedbox, not in your folders${oRun?` (${oRun} running)`:""}</summary>`+
+  others.map(t=>`<div class="tor oth"><div class="bar"><div style="width:${t.pct}%"></div></div><span>${t.pct}%</span><span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.active?"":" · paused"}</span></span></div>`).join("")+`</details>`}
  if(!d.available&&d.error)html+=`<div class="muted">Download progress unavailable: ${esc(d.error)}</div>`;
  $("dlpanel").innerHTML=html;renderRows();hub();
 }
 function hub(){
  const run=lastJobs.filter(j=>j.status=="running"||j.status=="queued");
- const dl=[...tors.values()].filter(t=>!t.complete&&t.active);
+ const dl=[...tors.values()].filter(t=>!t.complete&&t.active&&t.mine!==false);
  // grabs: from the moment Get is clicked until the copy to Plex is done
  const g=lastAutos.filter(a=>a.status=="downloading"||a.status=="copying");
  const gReady=g.filter(a=>a.status=="downloading"&&a.pct>=100),gWait=g.filter(a=>a.status=="downloading"&&(a.pct==null||a.pct<100));
