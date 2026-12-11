@@ -2191,6 +2191,9 @@ def current_version():
         return "unknown"
 
 
+RUNNING_VERSION = current_version()   # the code actually running; the file on disk can be newer until a restart
+
+
 def _ssl_context():
     """Verify HTTPS with Windows' own certificate store (truststore), which knows
     roots Python's bundled list misses; fall back to certifi, then the default."""
@@ -2270,7 +2273,7 @@ def check_update():
 
 @app.get("/api/update/check")
 def api_update_check():
-    return jsonify(dict(check_update(), pending=UPDATE_PENDING["version"]))
+    return jsonify(dict(check_update(), pending=UPDATE_PENDING["version"], running=RUNNING_VERSION))
 
 
 def copies_running():
@@ -3680,7 +3683,7 @@ async function saveSettings(){
  }catch(e){$("s_msg").innerHTML=`<span class="warn">${esc(e.message)}</span>`}
 }
 async function checkUpdate(){
- try{const u=await api("/api/update/check");if(window._ver&&window._ver!=u.current){location.reload();return}window._ver=u.current;$("ver").textContent="v"+u.current;$("upd").style.display=u.available?"block":"none";
+ try{const u=await api("/api/update/check");const rv=u.running||u.current;if(window._ver&&window._ver!=rv){location.reload();return}window._ver=rv;$("ver").textContent="v"+rv+(u.running&&u.current&&u.running!=u.current?" · restart to finish v"+u.current:"");$("upd").style.display=u.available?"block":"none";
   if(u.pending)updWaiting()}catch(e){}
 }
 function updWaiting(){
@@ -4068,24 +4071,42 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
  function groupLoop(){const now=Date.now();if(now>=busyUntil&&!document.hidden&&out()&&Math.random()<.3){wake();busyUntil=now+acts[wpick(gw,gtot)]();cats.forEach(c=>c._busy=busyUntil+rnd(0,2000))}
   setTimeout(groupLoop,rnd(8000,15000))}
  setTimeout(soloLoop,3000);setTimeout(groupLoop,12000);
- function guard(){if(out()){const fr=free();cats.forEach(c=>{const l=X(c),rr=l+cw(c),inZone=fr.some(z=>l>=z[0]-2&&rr<=z[1]+2);
-   if(inZone){c.classList.remove("tuck");return}
-   if(c._esc)return;const sp=spot(c,l+cw(c)/2,true);c._gid=(c._gid||0)+1;c.classList.remove("run");c.classList.add("tuck");if(sp==null)return;
-   /* slip away under the panel and pop out in the nearest open spot, never walking across the app */
-   c._esc=1;c._busy=Date.now()+3000;setTimeout(()=>{c.style.transition="none";c.style.left=sp+"px";clear(c);P(c,Math.random()<.5?"sit":"lie");void c.offsetWidth;c.classList.remove("tuck");c._esc=0},450)})}}
+ function blockedRects(){const r=box.getBoundingClientRect(),top=r.bottom-130;return [...document.querySelectorAll("section,#go,#hubmsg:not(:empty)")].map(el=>box.contains(el)?null:el.getBoundingClientRect()).filter(q=>q&&q.width&&q.height&&q.bottom>=top&&q.top<=r.bottom)}
+ function onApp(c,bl){const r=c.getBoundingClientRect();if(!r.width)return false;const L=r.left+r.width*.1,R=r.right-r.width*.1,T=r.bottom-r.height*.7,B=r.bottom-2;return bl.some(q=>L<q.right+4&&R>q.left-4&&T<q.bottom&&B>q.top)}
+ function openSpot(c){const fr=free(),n=cw(c),fits=fr.filter(z=>z[1]-z[0]>=n+8);if(!fits.length)return null;const cx=X(c)+n/2,others=cats.filter(o=>o!==c).map(o=>X(o)+cw(o)/2);
+  let best=null,bs=1e9;fits.forEach(z=>{for(let l=z[0]+4;l<=z[1]-n-4;l+=12){const m=l+n/2;const s=Math.abs(m-cx)+others.reduce((a,o)=>a+(Math.abs(o-m)<70?400:0),0);if(s<bs){bs=s;best=l}}});return best}
+ function guard(){if(!out())return;const bl=blockedRects(),fr=free();cats.forEach(c=>{const l=X(c),rr=l+cw(c);if(rr<=0||l>=W())return;const targetOk=fr.some(z=>l>=z[0]-2&&rr<=z[1]+2);
+   if(targetOk&&!onApp(c,bl)){c.classList.remove("tuck");return}
+   if(c._esc)return;const sp=openSpot(c);c._gid=(c._gid||0)+1;c.classList.remove("run");c.classList.add("tuck");if(sp==null)return;
+   /* slip away under the panel and pop out in an open spot, never walking across the app */
+   c._esc=1;c._busy=Date.now()+3000;setTimeout(()=>{c.style.transition="none";c.style.left=sp+"px";clear(c);P(c,Math.random()<.5?"sit":"lie");void c.offsetWidth;c.classList.remove("tuck");c._esc=0},450)})}
  setInterval(guard,400);window.addEventListener("scroll",()=>{clearTimeout(guard._t);guard._t=setTimeout(guard,80)},{passive:true});
  /* unleash: trot in from the left edge; put away: stand up and trot off the right edge */
  function label(on){btn.textContent=on?"🧺 Put them away":"🐾 Unleash the beasts"}
  function setOut(on,quiet){try{localStorage.catsOn=on?"1":"0"}catch(e){}if(on||quiet)label(on);
   if(on){leaving=false;box.classList.remove("off");document.body.classList.add("catsout");wake();tx=null;
-   if(quiet){snap(W()/2);cats.forEach((c,i)=>{P(c,"lie");sched(()=>c.classList.add("sleep"),400+i*500)});return}
-   const off=-box.getBoundingClientRect().left-140;cats.forEach((c,i)=>{c.style.transition="none";c.style.left=(off-i*60)+"px";P(c,"stand");face(c,true)});void box.offsetWidth;
-   let t=0;const spots=[rnd(.12,.3),rnd(.4,.6),rnd(.7,.88)].sort(()=>Math.random()-.5);cats.forEach((c,i)=>{const d=60+(2-i)*260,x=W()*spots[i];t=Math.max(t,eta(c,x,150)+d+240);go(c,x,150,d)});sched(()=>acts.meow(cats[1]),t+200);busyUntil=Date.now()+t+4000;return}
+   if(quiet){snap(W()/2);cats.forEach((c,i)=>{const sp=openSpot(c);if(sp==null)c.classList.add("tuck");else c.style.left=sp+"px";P(c,"lie");sched(()=>c.classList.add("sleep"),400+i*500)});return}
+   /* walk in from a screen edge only through open space; a cat whose open spot is boxed in by panels just pops up there */
+   let t=0;const fits=free().filter(z=>z[1]-z[0]>=140),wsum=fits.reduce((a,z)=>a+z[1]-z[0],0);
+   cats.forEach((c,i)=>{const d=60+(2-i)*260;c.style.transition="none";P(c,"stand");
+    if(!fits.length){c.classList.add("tuck");return}
+    let r=Math.random()*wsum,z=fits[0];for(const f of fits){if((r-=f[1]-f[0])<0){z=f;break}}
+    const x=rnd(z[0]+70,z[1]-70);
+    if(z[0]<=1){c.style.left=(-150-i*60)+"px";face(c,true)}
+    else if(z[1]>=W()-1){c.style.left=(W()+40+i*60)+"px";face(c,false)}
+    else{c.style.left=Math.max(z[0]+4,Math.min(z[1]-cw(c)-4,x-cw(c)/2))+"px";c.classList.add("tuck");sched(()=>{c.classList.remove("tuck");P(c,"sit")},d+300);t=Math.max(t,d+800);return}
+    void c.offsetWidth;t=Math.max(t,Math.abs(x-X(c))/150*1000+d+240);go(c,x,150,d)});
+   sched(()=>acts.meow(cats[1]),t+200);busyUntil=Date.now()+t+4000;return}
   if(quiet){box.classList.add("off");document.body.classList.remove("catsout");return}
-  leaving=true;btn.disabled=true;const far=window.innerWidth-box.getBoundingClientRect().left+40;let tt=0;
-  cats.slice().sort((a,b)=>X(b)-X(a)).forEach((c,i)=>{const d=150+i*300,ms=Math.max(800,(far-X(c))/170*1000),up=c.dataset.p=="stand"?0:240;tt=Math.max(tt,d+ms+up);sched(()=>{c._gid=(c._gid||0)+1;clear(c);P(c,"stand");face(c,true);c.style.setProperty("--step",".36s");c.classList.add("run");
-   c.style.transition=`left ${ms}ms cubic-bezier(.4,0,.9,.7) ${up}ms`;c.style.left=far+"px"},d)});
-  sched(()=>{box.classList.add("off");document.body.classList.remove("catsout");leaving=false;btn.disabled=false;label(false);cats.forEach(c=>{clear(c);P(c,"lie")})},tt+150)}
+  /* leave by the nearest screen edge that can be reached through open space; otherwise slip away in place */
+  leaving=true;btn.disabled=true;let tt=0;const fr=free();
+  cats.slice().sort((a,b)=>X(b)-X(a)).forEach((c,i)=>{const l=X(c),n=cw(c),z=fr.find(f=>l>=f[0]-2&&l+n<=f[1]+2),d=150+i*300;
+   const toR=z&&z[1]>=W()-1,toL=z&&z[0]<=1,right=toR&&(!toL||l+n/2>W()/2);
+   if(!toR&&!toL){sched(()=>{c._gid=(c._gid||0)+1;clear(c);c.classList.add("tuck")},d);tt=Math.max(tt,d+500);return}
+   const dest=right?W()+40:-n-150,ms=Math.max(800,Math.abs(dest-l)/170*1000),up=c.dataset.p=="stand"?0:240;tt=Math.max(tt,d+ms+up);
+   sched(()=>{c._gid=(c._gid||0)+1;clear(c);P(c,"stand");face(c,right);c.style.setProperty("--step",".36s");c.classList.add("run");
+    c.style.transition=`left ${ms}ms cubic-bezier(.4,0,.9,.7) ${up}ms`;c.style.left=dest+"px"},d)});
+  sched(()=>{box.classList.add("off");document.body.classList.remove("catsout");leaving=false;btn.disabled=false;label(false);cats.forEach(c=>{clear(c);c.classList.remove("tuck");P(c,"lie")})},tt+150)}
  btn.addEventListener("click",e=>{e.stopPropagation();if(!leaving)setOut(box.classList.contains("off"))});
  setOut(localStorage.catsOn==="1",true);
  window.addEventListener("resize",()=>out()&&snap(tx==null?W()/2:tx));
