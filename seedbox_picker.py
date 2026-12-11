@@ -1818,6 +1818,59 @@ def api_wantlist():
     return jsonify(items=items, have=have, total=len(items), scanned=scanned, plex=pcount if pidx is not None else None)
 
 
+_INPLEX_CACHE = {}
+
+
+def _have_index(kind):
+    """Library folders + Plex's own list for this kind, cached for 5 minutes."""
+    c = _INPLEX_CACHE.get(kind)
+    if c and time.time() - c[0] < 300:
+        return c[1]
+    idx, _ = _library_index({"movie"} if kind == "movie" else {"tv", "anime"})
+    try:
+        pidx, _ = _plex_index(kind)
+    except Exception:
+        pidx = None
+    for k, ys in (pidx or {}).items():
+        idx.setdefault(k, set()).update(ys)
+    _INPLEX_CACHE[kind] = (time.time(), idx)
+    return idx
+
+
+_TV_RE = _re.compile(r"^(.*?)[\s._-]+(?:S\d{1,2}(?:E\d{1,3})?|Season[\s._-]?\d{1,2}|\d{1,2}x\d{2})\b", _re.I)
+
+
+_ANIME_RE = _re.compile(r"^\[[^\]]+\]\s*(.+?)\s*(?:[\[(](?:19|20)\d{2}[\])])?\s*(?:-\s*)?(?:E|EP|#)?\d{1,4}(?:v\d)?\b", _re.I)
+
+
+@app.post("/api/inplex")
+def api_inplex():
+    """Which of these seedbox names are already in Plex? Movies by title+year; TV by show name."""
+    names = (request.get_json(force=True) or {}).get("names") or []
+    out = {}
+    for n in names[:400]:
+        tv = _TV_RE.match(n) or _ANIME_RE.match(n)
+        if tv:
+            idx = _have_index("tv")
+            k = _key(tv.group(1).replace(".", " ").replace("_", " "))
+            k = _re.sub(r"(19|20)\d{2}$", "", k) if k not in idx else k
+            out[n] = "show" if k and k in idx else ""
+            continue
+        t, y = _title_year(n)
+        k = _key(t.replace(".", " ").replace("_", " "))
+        if not k:
+            out[n] = ""
+            continue
+        idx = _have_index("movie")
+        ys = idx.get(k)
+        ok = bool(ys) and (y is None or None in ys or any(abs(y - x) <= 1 for x in ys if x))
+        if not ok and len(k) >= 6:
+            ok = any(lk != k and (lk.startswith(k) or (len(lk) >= 6 and k.startswith(lk))) and
+                     (y is None or None in idx[lk] or any(abs(y - x) <= 1 for x in idx[lk] if x)) for lk in idx)
+        out[n] = "movie" if ok else ""
+    return jsonify(have=out)
+
+
 @app.post("/api/wantlist/mark")
 def api_wantlist_mark():
     """Remember "I have this" (or "I don't") for a list title the automatic check got wrong."""
@@ -2505,7 +2558,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crumbs{font-size:13px;margin:12px 0 6px;color:var(--mut)}
 .crumbs span{cursor:pointer;color:var(--seed2)}
 .list{max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
-.row{display:grid;grid-template-columns:30px 1fr 80px 92px;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:14px;transition:background .15s}
+.row{display:grid;grid-template-columns:30px minmax(0,1fr) auto 80px 92px;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:14px;transition:background .15s}
 .row:hover{background:#161c2a}.row.sel{background:rgba(124,92,255,.14)}
 .row .n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .row .dir{cursor:pointer;color:#bfb2ff}
@@ -2627,9 +2680,11 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .crow .who{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(124,92,255,.22);color:#cfc3ff;max-width:90px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crow .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crow .ok{color:#3ddc97;font-size:12px}.crow .dlp{color:var(--seed2);font-size:12px}
 .btn.sm{padding:3px 10px;font-size:12px}
-.crow{grid-template-columns:48px 86px minmax(0,1fr) 62px auto}.crow .who,.crow .kind{justify-self:start}
+.crow{grid-template-columns:76px 92px minmax(0,1fr) auto auto}.crow .who{max-width:76px}.crow .who,.crow .kind{justify-self:start}
+.btn.cget.dim{opacity:.45;filter:saturate(.4)}.row .rx{display:flex;gap:6px;align-items:center;justify-content:flex-end}.row .rx .badge{white-space:nowrap}.rowget{padding:1px 9px!important;font-size:11px!important;vertical-align:middle}.badge.inplex{background:rgba(229,160,13,.16);color:#ffd27a}.inp{color:#ffd27a!important}
 .crow .nm{white-space:normal!important;overflow-wrap:anywhere;line-height:1.35}.crow .cmeta{display:block;font-size:11px}
 .cbtns{display:flex;gap:6px}.btn.cget{background:linear-gradient(135deg,#f5b82e,#e5a00d);color:#1a1205;font-weight:700;border:0}
+.mineRec{margin-top:10px}.mineRec summary{cursor:pointer;font-size:13px}
 .crow.mine{grid-template-columns:86px minmax(0,1fr) 62px auto}.rech{margin-top:4px}
 .cchips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 4px}.cchip{background:rgba(255,255,255,.05);border:1px solid var(--line);color:var(--txt,#ddd);border-radius:999px;padding:3px 10px;font-size:12px;cursor:pointer}
 .crowdq{margin-left:auto;min-width:140px;flex:0 1 220px;background:rgba(0,0,0,.25);border:1px solid var(--line);border-radius:999px;color:inherit;padding:4px 12px;font-size:12px;outline:none}
@@ -2637,7 +2692,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .cchip span{color:var(--mut);margin-left:2px}.cchip.on{background:rgba(124,92,255,.25);border-color:#7c5cff;color:#fff}
 .crow .kind{font-size:11px;padding:2px 7px;border-radius:999px;white-space:nowrap}
 .kind.ktv{background:rgba(76,201,240,.18);color:#9fe3ff}.kind.kmv{background:rgba(229,160,13,.18);color:#ffd27a}
-.kind.kmu{background:rgba(61,220,151,.16);color:#9ff0c9}.kind.kot{background:rgba(255,255,255,.08);color:var(--mut)}
+.kind.kan{background:rgba(255,105,180,.16);color:#ffb3da}.kind.kmu{background:rgba(61,220,151,.16);color:#9ff0c9}.kind.kot{background:rgba(255,255,255,.08);color:var(--mut)}
 .crowd summary{display:flex;align-items:center;gap:4px}.crowdx{margin-left:auto;color:var(--mut);padding:0 6px;border-radius:6px;cursor:pointer}.crowdx:hover{background:rgba(255,255,255,.08)}
 .pane.collapsed>.body{display:none}.pane.collapsed>.ph{border-bottom:0}
 .ph .mv{display:flex;align-items:center;gap:2px;margin-left:auto;opacity:.55;transition:opacity .2s}
@@ -2693,7 +2748,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
  .reshead,.reshead.ranked{grid-template-columns:1fr 70px 58px}.reshead span:not(.l):not(:last-child){display:none}.reshead.ranked span.l:first-child{display:none}
  .reshead span[onclick*=seeders]{display:block!important}
  .get{padding:9px 0}
- .row,.sorthead{grid-template-columns:28px 1fr 64px}.row .dt,.sorthead span:nth-child(4){display:none}
+ .row,.sorthead{grid-template-columns:28px minmax(0,1fr) auto 64px}.row .dt,.sorthead span:nth-child(5){display:none}
  #upd{left:8px;top:auto;bottom:12px;font-size:13px;padding:9px 14px}
  .mid{padding:8px 0!important}#go{width:110px;height:110px}#go .inner{width:94px;height:94px}
  .ver{display:none}
@@ -2713,7 +2768,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 #qclear:hover{background:var(--warn);color:#111}
 .ver{position:fixed;left:14px;bottom:10px;font-size:11px;color:#4b5468}
 .row .dt{text-align:right;color:var(--mut);font-size:12px}
-.sorthead{display:grid;grid-template-columns:30px 1fr 80px 92px;gap:8px;padding:6px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);background:#141a26;position:sticky;top:0;z-index:1}
+.sorthead{display:grid;grid-template-columns:30px minmax(0,1fr) auto 80px 92px;gap:8px;padding:6px 10px;font-size:12px;color:var(--mut);border-bottom:1px solid var(--line);background:#141a26;position:sticky;top:0;z-index:1}
 .sorthead span{cursor:pointer;user-select:none}.sorthead span:hover{color:var(--txt)}
 .sorthead span.on{color:var(--seed2);font-weight:600}
 .sorthead .r{text-align:right}
@@ -3273,7 +3328,7 @@ async function load(path){
 let sortKey=localStorage.getItem("sortKey")||"mtime",sortDir=+(localStorage.getItem("sortDir")||-1);
 function renderSortHead(){
  const col=(k,l,cls="")=>`<span class="${cls} ${sortKey==k?"on":""}" onclick="setSort('${k}')">${l}${sortKey==k?(sortDir>0?" ▲":" ▼"):""}</span>`;
- $("sorthead").innerHTML=`<span></span>${col("name","Name")}${col("size","Size","r")}${col("mtime","Added","r")}`;
+ $("sorthead").innerHTML=`<span></span>${col("name","Name")}<span></span>${col("size","Size","r")}${col("mtime","Added","r")}`;
 }
 function setSort(k){if(sortKey==k)sortDir=-sortDir;else{sortKey=k;sortDir=k=="name"?1:-1}
  localStorage.setItem("sortKey",sortKey);localStorage.setItem("sortDir",sortDir);renderSortHead();renderRows()}
@@ -3288,12 +3343,25 @@ function renderRows(){
  if(!lastEntries)return;
  $("rows").innerHTML=sorted(lastEntries).map(e=>{const t=tors.get(e.name),busy=t&&!t.complete;
   const badge=t?(t.complete?'<span class="badge done">✓ ready</span>':`<span class="badge dl">⬇ ${t.pct}%</span>`):"";
+  const hv=inPlex[e.name],hb=hv=="movie"?'<span class="badge inplex" title="Already in your Plex library">🎬 In Plex</span>':hv=="show"?'<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Show in Plex</span>':"";
   if(busy&&picked.has(e.path))picked.delete(e.path);const on=picked.has(e.path);
   return `<div class="row ${on?"sel":""}"><input type=checkbox data-p="${esc(e.path)}" ${on?"checked":""} ${busy?'disabled title="Still downloading"':""} onchange="pick(this)">
    <span class="n">${e.dir?`<span class="dir" data-p="${esc(e.path)}" onclick="load(this.dataset.p)">📁 ${qual(e.name)}${esc(e.name)}</span>`:"📄 "+qual(e.name)+esc(e.name)}${badge}</span>
+   <span class="rx">${hb}${busy?"":`<button class="btn sm cget rowget${hv=="movie"?" dim":""}" title="${hv=="movie"?"You already have this. Copy it anyway?":"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span>
    <span class="sz">${e.dir?(t?fmt(t.size):""):fmt(e.size)}</span><span class="dt" title="${e.mtime?new Date(e.mtime*1000).toLocaleString():""}">${fdate(e.mtime)}</span></div>`}).join("")||'<div class="row"><span></span><span class="muted">Empty folder</span></div>';
- updateGo();
+ updateGo();checkInPlex();
 }
+let inPlex={},inPlexAsked=new Set();
+async function checkInPlex(extra){const names=(extra||(lastEntries||[]).map(e=>e.name)).filter(n=>!inPlexAsked.has(n)&&!/^\./.test(n));if(!names.length)return;
+ names.forEach(n=>inPlexAsked.add(n));
+ try{const d=await api("/api/inplex",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names})});Object.assign(inPlex,d.have);
+  if(Object.values(d.have).some(Boolean)){renderRows();if(window._lastTorD)renderDl(window._lastTorD)}}catch(e){names.forEach(n=>inPlexAsked.delete(n))}}
+async function getOne(path){
+ picked.clear();picked.set(path,1);renderRows();
+ const name=path.split("/").pop(),k=crowdKind(name)[1];
+ const want=k=="kan"?/anime/i:k=="ktv"?/tv|show|series/i:k=="kmu"?/music/i:/movie|film/i,li=libs.findIndex(l=>want.test(l.name));if(li>=0&&libs[li]!==lib)pickLib(li);
+ try{await autoPlace(name)}catch(e){}
+ openConfirm()}
 function pick(cb){cb.checked?picked.set(cb.dataset.p,1):picked.delete(cb.dataset.p);cb.closest(".row").classList.toggle("sel",cb.checked);updateGo();
  if(cb.checked&&picked.size==1)autoPlace(cb.dataset.p.split("/").pop())}
 let hubLabel=null;
@@ -3310,19 +3378,22 @@ async function sendTorrents(files){
  }catch(e){$("dropmsg").innerHTML=`<div class="warn">${esc(e.message)}</div>`}
 }
 function crowdGet(i,src){const t=((src=="r"?window._recent:window._crowd)||[])[i];if(!t||!t.ftp_path)return;
- const k=crowdKind(t.name)[1],want=k=="ktv"?/tv|show|series/i:k=="kmu"?/music/i:k=="kmv"?/movie|film/i:null;
+ const k=crowdKind(t.name)[1],want=k=="kan"?/anime/i:k=="ktv"?/tv|show|series/i:k=="kmu"?/music/i:k=="kmv"?/movie|film/i:null;
  const li=want?libs.findIndex(l=>want.test(l.name)):-1;if(li>=0&&libs[li]!==lib)pickLib(li);
  picked.clear();document.querySelectorAll("#rows input[type=checkbox]").forEach(cb=>{cb.checked=false;const r=cb.closest(".row");if(r)r.classList.remove("sel")});
  picked.set(t.ftp_path,1);updateGo();if(k=="ktv"&&!$("show").value){const m=t.name.match(/^(.*?)[ ._-]+(S\d{1,2}|Season)/i);if(m){$("show").value=m[1].replace(/[._]+/g," ").trim();showChanged()}}
  setTimeout(openConfirm,k=="ktv"?600:0)}
 function crowdKind(n){
+ if(/^\[[^\]]+\]/.test(n)||/\s-\s\d{1,4}(v\d)?\s*[\[(]/.test(n)||/\b(anime|fansub)\b/i.test(n))return["🍥 Anime","kan"];
  if(/\bS\d{1,2}(E\d{1,3})?\b|\bseason[ ._-]?\d|\bcomplete[ ._-]series\b|\b\d{1,2}x\d{2}\b/i.test(n))return["📺 TV","ktv"];
  if(/\b(flac|mp3|320kbps|discography|album)\b/i.test(n))return["🎵 Music","kmu"];
  if(/\b(19|20)\d{2}\b/.test(n))return["🎬 Movie","kmv"];
  return["📁 Other","kot"]}
 async function torrents(){
  let d;try{d=await api("/api/torrents")}catch(e){return}
- tors=new Map(d.torrents.map(t=>[t.name,t]));
+ tors=new Map(d.torrents.map(t=>[t.name,t]));window._lastTorD=d;renderDl(d);
+ checkInPlex(d.torrents.filter(t=>t.complete).sort((x,y)=>(y.added||0)-(x.added||0)).slice(0,80).map(t=>t.name))}
+function renderDl(d){
  const allActive=d.torrents.filter(t=>!t.complete),active=allActive.filter(t=>t.mine!==false),others=allActive.filter(t=>t.mine===false);
  const running=active.filter(t=>t.active),paused=active.filter(t=>!t.active);
  const shown=showPaused?active:running;let html="";
@@ -3332,18 +3403,11 @@ async function torrents(){
    <span class="nm" title="${esc(t.name)}">${esc(t.name)} <span class="muted">${fmt(t.size)}${t.down_rate?" · "+fmt(t.down_rate)+"/s":""}${t.active?"":" · paused"}</span></span></div>`).join("")+
   (paused.length?`<div class="link" onclick="showPaused=!showPaused;torrents()">${showPaused?"Hide":"Show"} ${paused.length} paused</div>`:"")}
  try{
- const recent=d.torrents.filter(t=>t.mine!==false&&t.complete).sort((x,y)=>(y.added||0)-(x.added||0)).slice(0,window._recAll?40:6);
- window._recent=recent;
- if(recent.length){html+=`<div class="dlh rech">✨ Recently added to your seedbox</div>`+recent.map((t,i)=>{const k=crowdKind(t.name),when=t.added?ago(new Date(t.added*1000)):"";
-   return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span><span class="ok">✓ ready</span>`+
-   `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in Seedbox files" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
-   (t.ftp_path?`<button class="btn sm cget" title="Copy it to your Plex PC" onclick="crowdGet(${i},'r')">Get</button>`:"")+`</span></div>`}).join("")+
-  (d.torrents.filter(t=>t.mine!==false&&t.complete).length>6?`<div class="link" onclick="window._recAll=!window._recAll;torrents()">${window._recAll?"Show fewer":"Show more"}</div>`:"")}
  const crowd=localStorage.crowdOff?[]:d.torrents.filter(t=>t.mine===false).sort((x,y)=>(y.added||0)-(x.added||0)||(x.complete-y.complete));
  window._crowd=crowd;
  if(crowd.length){const nNew=crowd.filter(t=>t.added&&Date.now()/1000-t.added<86400).length,oRun=crowd.filter(t=>!t.complete&&t.active).length;
   const f=localStorage.crowdF||"all",cnt={};crowd.forEach(t=>{const k=crowdKind(t.name)[1];cnt[k]=(cnt[k]||0)+1});
-  const chips=[["all","All",crowd.length],["kmv","🎬 Movies",cnt.kmv],["ktv","📺 TV",cnt.ktv],["kmu","🎵 Music",cnt.kmu],["kot","📁 Other",cnt.kot]].filter(c=>c[2]);
+  const chips=[["all","All",crowd.length],["kmv","🎬 Movies",cnt.kmv],["ktv","📺 TV",cnt.ktv],["kan","🍥 Anime",cnt.kan],["kmu","🎵 Music",cnt.kmu],["kot","📁 Other",cnt.kot]].filter(c=>c[2]);
   const q=(window._crowdQ||"").toLowerCase().split(/\s+/).filter(Boolean),norm=n=>n.toLowerCase().replace(/[._]+/g," ");
   const flt=crowd.filter(t=>(f=="all"||crowdKind(t.name)[1]==f)&&q.every(w=>norm(t.name).includes(w)||(t.who||"").toLowerCase()==w)),list=flt.slice(0,window._crowdAll||q.length?300:12);
   html+=`<details class="crowd"${localStorage.crowdOpen?" open":""} ontoggle="localStorage.crowdOpen=this.open?1:''"><summary><span class="ct">👥 On this seedbox</span><span class="muted"> what others are adding${nNew?` · <b>${nNew} new today</b>`:""}${oRun?` · ${oRun} downloading`:""}</span><span class="crowdx" title="Turn this off (you can turn it back on in ⚙ Settings)" onclick="event.preventDefault();event.stopPropagation();localStorage.crowdOff='1';torrents()">✕</span></summary>`+
@@ -3351,11 +3415,19 @@ async function torrents(){
   (q.length&&!flt.length?'<div class="muted" style="padding:6px 0">Nothing matches.</div>':"")+
   list.map(t=>{const i=crowd.indexOf(t),k=crowdKind(t.name);const st=t.complete?'<span class="ok">✓ ready</span>':`<span class="dlp">⬇ ${Math.round(t.pct)}%</span>`;
    const when=t.added?ago(new Date(t.added*1000)):"";
+   const hp=inPlex[t.name];
    return `<div class="crow"><span class="who" title="Their folder">${esc(t.who||"?")}</span><span class="kind ${k[1]}">${k[0]}</span>`+
-    `<span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${st}`+
+    `<span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${hp&&t.complete?`<span class="ok inp" title="${hp=="show"?"This show is already in Plex (check you have this episode)":"Already in your Plex library"}">${hp=="show"?"📺 show in Plex":"🎬 have it"}</span>`:st}`+
     `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in the seedbox list" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
-    (t.ftp_path&&t.complete?`<button class="btn sm cget" title="Copy it to your Plex PC" onclick="crowdGet(${i})">Get</button>`:"")+`</span></div>`}).join("")+
+    (t.ftp_path&&t.complete?`<button class="btn sm cget${hp=="movie"?" dim":""}" title="${hp=="movie"?"You already have this. Copy it anyway?":"Copy it to your Plex PC"}" onclick="crowdGet(${i})">Get</button>`:"")+`</span></div>`}).join("")+
   (flt.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+flt.length}</div>`:"")+`</details>`}
+ const recent=d.torrents.filter(t=>t.mine!==false&&t.complete).sort((x,y)=>(y.added||0)-(x.added||0)).slice(0,window._recAll?40:6);
+ window._recent=recent;
+ if(recent.length){const nMine=d.torrents.filter(t=>t.mine!==false&&t.complete).length;html+=`<details class="mineRec"${localStorage.mineOpen?" open":""} ontoggle="localStorage.mineOpen=this.open?1:''"><summary class="muted">✨ Your own recent downloads (${nMine})</summary>`+recent.map((t,i)=>{const k=crowdKind(t.name),when=t.added?ago(new Date(t.added*1000)):"";
+   return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${inPlex[t.name]?`<span class="ok inp" title="Already in your Plex library">${inPlex[t.name]=="show"?"📺 show in Plex":"🎬 in Plex"}</span>`:'<span class="ok">✓ ready</span>'}`+
+   `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in Seedbox files" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
+   (t.ftp_path?`<button class="btn sm cget${inPlex[t.name]=="movie"?" dim":""}" title="${inPlex[t.name]=="movie"?"You already have this. Copy it anyway?":"Copy it to your Plex PC"}" onclick="crowdGet(${i},'r')">Get</button>`:"")+`</span></div>`}).join("")+
+  (d.torrents.filter(t=>t.mine!==false&&t.complete).length>6?`<div class="link" onclick="window._recAll=!window._recAll;torrents()">${window._recAll?"Show fewer":"Show more"}</div>`:"")+`</details>`}
  }catch(e){console.error("seedbox feed",e)}
  if(!d.available&&d.error)html+=`<div class="muted">Download progress unavailable: ${esc(d.error)}</div>`;
  const ae=document.activeElement,cqF=ae&&ae.id=="crowdq",cqS=cqF?[ae.selectionStart,ae.selectionEnd]:null;
