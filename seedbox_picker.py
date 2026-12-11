@@ -3786,18 +3786,30 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
    if(c.dataset.p=="lie"&&!c.classList.contains("sleep"))P(c,"sit");
    m.textContent=pick(["meow!","mrrp?","mew!","purrr…","mrow!","nya~"]);m.style.left=(r.left-b.left+r.width*.35)+"px";m.style.bottom=Math.min(r.height-14,140)+"px";
    m.classList.add("on");clearTimeout(m._t);m._t=setTimeout(()=>m.classList.remove("on"),1400);c.classList.add("blink");setTimeout(()=>c.classList.remove("blink"),300);return 1500}};
- const weights=[["wander",5],["chase",4],["yarn",4],["pounce",3],["roll",2],["meow",2],["stretch",3],["groom",2],["sit",2],["cuddle",4],["nap",2],["side",1],["curl",1]],tot=weights.reduce((a,w)=>a+w[1],0);
- function idle(){const now=Date.now();if(now>=busyUntil&&!document.hidden&&out()){let r=Math.random()*tot,act="wander";for(const [k,w] of weights){if((r-=w)<0){act=k;break}}
-   busyUntil=now+acts[act]()}
-  setTimeout(idle,rnd(1500,3500))}
- setTimeout(idle,3000);
+ /* each cat lives its own life (explore, nap, groom, stretch, sit, meow, hop); now and then they get together to chase, play with yarn, pounce or cuddle */
+ const solo={
+  explore(c){const x=rnd(60,W()-60),spd=rnd(55,90);go(c,x,spd,0);return eta(c,x,spd)+800},
+  nap(c){const d=rnd(6000,14000);lieDown(c,"sleep",d);return d},
+  curl(c){const d=rnd(6000,12000);lieDown(c,"curl",d);return d},
+  side(c){const d=rnd(5000,9000);lieDown(c,"side",d);return d},
+  groom(c){doGroom(c);return 2200},stretch(c){doStretch(c);return 2700},
+  sit(c){clear(c);P(c,"sit");return rnd(2500,5000)},meow(c){acts.meow(c);return 1600},hop(c){hopUp(c);return 1300}};
+ const sw=[["explore",7],["nap",3],["curl",1],["side",1],["groom",2],["stretch",2],["sit",3],["meow",1],["hop",1]],stot=sw.reduce((a,w)=>a+w[1],0);
+ const gw=[["chase",3],["yarn",3],["pounce",3],["cuddle",3]],gtot=gw.reduce((a,w)=>a+w[1],0);
+ const wpick=(ws,tot)=>{let r=Math.random()*tot;for(const [k,w] of ws){if((r-=w)<0)return k}return ws[0][0]};
+ function soloLoop(){const now=Date.now();if(now>=busyUntil&&!document.hidden&&out())cats.forEach(c=>{if(now>=(c._busy||0)){
+   if(c.classList.contains("sleep")&&Math.random()<.5){c._busy=now+rnd(2000,5000);return}
+   c._busy=now+solo[wpick(sw,stot)](c)+rnd(600,3000)}});setTimeout(soloLoop,700)}
+ function groupLoop(){const now=Date.now();if(now>=busyUntil&&!document.hidden&&out()&&Math.random()<.3){wake();busyUntil=now+acts[wpick(gw,gtot)]();cats.forEach(c=>c._busy=busyUntil+rnd(0,2000))}
+  setTimeout(groupLoop,rnd(8000,15000))}
+ setTimeout(soloLoop,3000);setTimeout(groupLoop,12000);
  /* unleash: trot in from the left edge; put away: stand up and trot off the right edge */
  function label(on){btn.textContent=on?"🧺 Put them away":"🐾 Unleash the beasts"}
  function setOut(on,quiet){try{localStorage.catsOn=on?"1":"0"}catch(e){}if(on||quiet)label(on);
   if(on){leaving=false;box.classList.remove("off");document.body.classList.add("catsout");wake();tx=null;
    if(quiet){snap(W()/2);cats.forEach((c,i)=>{P(c,"lie");sched(()=>c.classList.add("sleep"),400+i*500)});return}
    const off=-box.getBoundingClientRect().left-140;cats.forEach((c,i)=>{c.style.transition="none";c.style.left=(off-i*60)+"px";P(c,"stand");face(c,true)});void box.offsetWidth;
-   let t=0;cats.forEach((c,i)=>{const d=60+(2-i)*260;t=Math.max(t,eta(c,W()/2+gap[i],150)+d+240);go(c,W()/2+gap[i],150,d)});sched(()=>acts.meow(cats[1]),t+200);busyUntil=Date.now()+t+4000;return}
+   let t=0;const spots=[rnd(.12,.3),rnd(.4,.6),rnd(.7,.88)].sort(()=>Math.random()-.5);cats.forEach((c,i)=>{const d=60+(2-i)*260,x=W()*spots[i];t=Math.max(t,eta(c,x,150)+d+240);go(c,x,150,d)});sched(()=>acts.meow(cats[1]),t+200);busyUntil=Date.now()+t+4000;return}
   if(quiet){box.classList.add("off");document.body.classList.remove("catsout");return}
   leaving=true;btn.disabled=true;const far=window.innerWidth-box.getBoundingClientRect().left+40;let tt=0;
   cats.slice().sort((a,b)=>X(b)-X(a)).forEach((c,i)=>{const d=150+i*300,ms=Math.max(800,(far-X(c))/170*1000),up=c.dataset.p=="stand"?0:240;tt=Math.max(tt,d+ms+up);sched(()=>{c._gid=(c._gid||0)+1;clear(c);P(c,"stand");face(c,true);c.style.setProperty("--step",".36s");c.classList.add("run");
@@ -3812,8 +3824,8 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
    const act=pick(["pounce","roll","meow","chase","yarn","side","curl","stretch","groom","meow","sit"]);
    if(act=="meow")acts.meow(near);else if(act=="stretch")doStretch(near);else if(act=="groom")doGroom(near);else if(act=="sit"){clear(near);P(near,"sit")}
    else if(act=="roll")hopUp(near);else if(["side","curl"].includes(act)){cats.forEach(c=>{if(c!==near)c.classList.remove("side","curl")});lieDown(near,act,rnd(4000,7000))}
-   else acts[act]();busyUntil=Date.now()+5000;return}
-  tx=e.clientX-r.left;wake();busyUntil=Date.now()+place(tx)+2500});
+   else{acts[act]();busyUntil=Date.now()+5000}near._busy=Date.now()+5000;return}
+  tx=e.clientX-r.left;wake();busyUntil=Date.now()+place(tx)+2500;cats.forEach(c=>c._busy=busyUntil+rnd(500,4000))});
  let raf=0,mx=0,my=0;
  document.addEventListener("mousemove",e=>{mx=e.clientX;my=e.clientY;if(!raf)raf=requestAnimationFrame(look)});
  function look(){raf=0;if(!out())return;cats.forEach(c=>{const r=c.getBoundingClientRect();if(!r.width)return;
