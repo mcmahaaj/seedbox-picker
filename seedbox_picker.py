@@ -2923,7 +2923,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
   </div>
  </section>
  <section class="pane act" data-col="act">
-  <div class="ph" onclick="toggleCol('act')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🆕</span><div><h2>Recently added</h2><div class="tag">New on your seedbox, downloading now, and what others are adding</div></div><span class="grow"></span><button class="btn" onclick="event.stopPropagation();torrents()">↻ Refresh</button></div>
+  <div class="ph" onclick="toggleCol('act')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🆕</span><div><h2>Recently added</h2><div class="tag">Downloading now, and what’s new on your seedbox</div></div><span class="grow"></span><button class="btn" onclick="event.stopPropagation();torrents()">↻ Refresh</button></div>
   <div class="body">
    <div id="drop" style="display:none" onclick="document.getElementById('tfile').click()">
     <b>🧲 Drop .torrent files here</b> (or click) to start them on the seedbox
@@ -3019,7 +3019,7 @@ async function init(){
  $("libs").innerHTML=libs.map((l,i)=>`<div class="lib" data-i="${i}" onclick="pickLib(${i})"><div class="e">${libEmoji(l.name)}</div><div class="t">${esc(l.name)}</div></div>`).join("");
  pickLib(0);
  load(c.start||root);setInterval(jobs,2000);jobs();
- if(c.can_add){const d=$("drop");d.style.display="block";
+ if(false&&c.can_add){const d=$("drop");d.style.display="block";  /* drop zone retired: it couldn't confirm the destination folder */
   d.ondragover=e=>{if(window._dragPane)return;e.preventDefault();d.classList.add("over")};d.ondragleave=()=>d.classList.remove("over");
   d.ondrop=e=>{if(window._dragPane)return;e.preventDefault();d.classList.remove("over");sendTorrents(e.dataTransfer.files)}}
  torrents();setInterval(torrents,5000);
