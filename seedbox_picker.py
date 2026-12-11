@@ -2749,7 +2749,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .search select{background:#1a2030;color:var(--txt);border:1px solid var(--line);border-radius:12px;padding:0 10px}
 .sbtn{background:linear-gradient(90deg,var(--seed),var(--seed2));color:#0b0e14;font-weight:700;border:0;border-radius:12px;padding:0 16px;cursor:pointer}
 #sres{max-height:46vh;overflow:auto;margin-bottom:12px}
-.res{display:grid;grid-template-columns:1fr 70px 62px 74px 150px;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:13px}
+.res{display:grid;grid-template-columns:1fr 70px 62px 74px 184px;gap:10px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:13px}
 .res:hover{background:#161c2a}
 .res .t{overflow:hidden}.res .t div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .res .t>div:first-child{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
@@ -2778,7 +2778,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .btn.sm{padding:3px 10px;font-size:12px}
 .crow{grid-template-columns:76px 92px minmax(0,1fr) auto auto}.crow .who{max-width:76px}.crow .who,.crow .kind{justify-self:start}
 .hvb{display:inline-block;font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;background:rgba(229,160,13,.18);color:#ffd27a;white-space:nowrap}
-.rget{display:flex;gap:6px;align-items:center;justify-content:flex-end}.rget .get{flex:0 0 64px;width:64px}
+.rget{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:flex-end;min-width:0}.rget .get{flex:0 0 64px;width:64px}
 button.get.dim{opacity:.45;filter:saturate(.4)}
 .dd .it.editing{display:flex;gap:8px;align-items:center;cursor:default}.dd .it.editing .nm{flex:0 0 auto;width:auto}.dd .ddnew{flex:1;min-width:0;background:rgba(0,0,0,.3);border:1px solid #e5a00d;border-radius:8px;color:inherit;padding:5px 9px;font-size:13px;outline:none}
 .dd .ddhint{margin-left:auto;font-size:11px}
@@ -2831,9 +2831,9 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .pills button.on{background:#2a2350;color:var(--txt);box-shadow:inset 0 0 0 1px var(--seed)}
 .res .grab{color:var(--seed2);text-align:right;min-width:44px;font-size:12px}
 .rank{font-weight:800;color:#4b5468;width:22px;text-align:right;font-size:13px}
-.res.ranked{grid-template-columns:22px 1fr 70px 62px 74px 150px}
-.reshead{display:grid;grid-template-columns:1fr 70px 62px 74px 150px;gap:10px;padding:4px 10px;font-size:11px;color:var(--mut);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
-.reshead.ranked{grid-template-columns:22px 1fr 70px 62px 74px 150px}
+.res.ranked{grid-template-columns:22px 1fr 70px 62px 74px 184px}
+.reshead{display:grid;grid-template-columns:1fr 70px 62px 74px 184px;gap:10px;padding:4px 10px;font-size:11px;color:var(--mut);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--panel);z-index:1}
+.reshead.ranked{grid-template-columns:22px 1fr 70px 62px 74px 184px}
 .reshead span{cursor:pointer;text-align:right;user-select:none;white-space:nowrap}.reshead span:hover{color:var(--txt)}.reshead span.on{color:var(--seed2);font-weight:700}
 .reshead span.l{text-align:left;cursor:default}
 .res .age{font-size:11px;color:var(--mut)}
@@ -3001,6 +3001,9 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .sk span{height:12px;border-radius:7px;background:linear-gradient(90deg,#1c2334 0%,#2a3350 40%,#1c2334 80%);background-size:300% 100%;animation:skshim 1.3s ease-in-out infinite}
 .sk .sk-c{height:24px;border-radius:9px}
 @keyframes skshim{0%{background-position:100% 0}100%{background-position:0 0}}
+
+/* The Now bar only stays pinned to the top while it's collapsed, so it never covers the panels */
+#now:not(.collapsed){position:relative;top:auto}
 </style></head><body>
 <div class="top"><button class="btn" style="position:absolute;right:18px;top:16px" onclick="openSettings()">⚙ Settings</button><h1><span class="s">☁ Seedbox</span> &nbsp;➜&nbsp; <span class="p">🖥 Plex PC</span></h1></div>
 <div class="sub">Pick on the left · choose where it goes on the right · hit the button in the middle. Nothing is ever deleted or overwritten.</div>
@@ -3209,7 +3212,7 @@ function showResults(list,ranked,note,keep){if(!keep&&browsing){resSort=bsort;re
  $("sres").innerHTML=(note?`<div class="muted" style="padding:6px 10px">${esc(note)}</div>`:"")+(list.length?`<div class="reshead ${ranked?"ranked":""}">${ranked?"<span class='l'>#</span>":""}<span class="l" style="cursor:pointer" onclick="sortRes('new')">${resSort=="new"?`<b style='color:var(--seed2)'>${resDir>0?"Newest first":"Oldest first"}</b>`:"Name · age"}</span>${hd}<span></span></div>`:"")+(list.length?list.map((r,i)=>`<div class="res ${ranked?"ranked":""}">${ranked?`<span class="rank">${i+1}</span>`:""}<div class="t"><div title="${esc(r.title)}">${qual(r.title)}${esc(r.title)}</div>
    <div class="meta"><span class="ix">${esc(r.indexer)}</span>${esc(r.cats.filter(Boolean).join(" · "))}${r.date?" · "+ago(r.date):""}</div></div>
    <span class="sz">${fmt(r.size)}</span><span class="seed" title="seeders / leechers">▲${r.seeders}</span><span class="grab" title="times snatched">⤓${r.grabs||0}</span>
-   <span class="rget">${inPlex[r.title]?`<span class="badge inplex" title="${inPlex[r.title]=="show"?"This show is already in Plex (check you have these episodes)":"Already in your Plex library"}">${inPlex[r.title]=="show"?"📺 Show in Plex":"🎬 Have it"}</span>`:""}<button class="get${inPlex[r.title]=="movie"?" dim":""}" id="get${i}" onclick="grab(${i})" ${inPlex[r.title]=="movie"?'title="You already have this. Get it anyway?"':""}>Get</button></span></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
+   <span class="rget">${inPlex[r.title]?`<span class="badge inplex" title="${inPlex[r.title]=="show"?"This show is already in Plex (check you have these episodes)":"Already in your Plex library"}">${inPlex[r.title]=="show"?"📺 Have show":"🎬 Have it"}</span>`:""}<button class="get${inPlex[r.title]=="movie"?" dim":""}" id="get${i}" onclick="grab(${i})" ${inPlex[r.title]=="movie"?'title="You already have this. Get it anyway?"':""}>Get</button></span></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
  qClearShow();checkInPlex(list.map(r=>r.title))}
 function qClearShow(){$("qclear").style.display=($("q").value||!browsing)?"block":"none"}
 function clearSearch(){$("q").value="";lastResults=[];loadBrowse();qClearShow();$("q").focus()}
@@ -3507,7 +3510,7 @@ function renderRows(){
  if(!lastEntries)return;
  $("rows").innerHTML=sorted(lastEntries).map(e=>{const t=tors.get(e.name),busy=t&&!t.complete;
   const badge=t?(t.complete?'<span class="badge done">✓ ready</span>':`<span class="badge dl">⬇ ${t.pct}%</span>`):"";
-  const hv=e.dir?"":inPlex[e.name],hb=hv=="movie"?'<span class="badge inplex" title="Already in your Plex library">🎬 Have it</span>':hv=="show"?'<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Show in Plex</span>':"";
+  const hv=e.dir?"":inPlex[e.name],hb=hv=="movie"?'<span class="badge inplex" title="Already in your Plex library">🎬 Have it</span>':hv=="show"?'<span class="badge inplex" title="This show is already in Plex (check you have these episodes)">📺 Have show</span>':"";
   if(busy&&picked.has(e.path))picked.delete(e.path);const on=picked.has(e.path);
   return `<div class="row ${on?"sel":""}"><input type=checkbox data-p="${esc(e.path)}" ${on?"checked":""} ${busy?'disabled title="Still downloading"':""} onchange="pick(this)">
    <span class="n">${e.dir?`<span class="dir" data-p="${esc(e.path)}" onclick="load(this.dataset.p)">📁 ${qual(e.name)}${esc(e.name)}</span>`:"📄 "+qual(e.name)+esc(e.name)}</span>
@@ -3582,14 +3585,14 @@ function renderDl(d){
    const when=t.added?ago(new Date(t.added*1000)):"";
    const hp=inPlex[t.name];
    return `<div class="crow"><span class="who" title="Their folder">${esc(t.who||"?")}</span><span class="kind ${k[1]}">${k[0]}</span>`+
-    `<span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${hp&&t.complete?`<span class="badge inplex" title="${hp=="show"?"This show is already in Plex (check you have this episode)":"Already in your Plex library"}">${hp=="show"?"📺 Show in Plex":"🎬 Have it"}</span>`:st}`+
+    `<span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${hp&&t.complete?`<span class="badge inplex" title="${hp=="show"?"This show is already in Plex (check you have this episode)":"Already in your Plex library"}">${hp=="show"?"📺 Have show":"🎬 Have it"}</span>`:st}`+
     `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in the seedbox list" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
     (t.ftp_path&&t.complete?`<button class="btn sm cget${hp=="movie"?" dim":""}" title="${hp=="movie"?"You already have this. Copy it anyway?":"Copy it to your Plex PC"}" onclick="crowdGet(${i})">Get</button>`:"")+`</span></div>`}).join("")+
   (flt.length>12?`<div class="link" onclick="window._crowdAll=!window._crowdAll;torrents()">${window._crowdAll?"Show fewer":"Show all "+flt.length}</div>`:"")+`</details>`}
  const recent=d.torrents.filter(t=>t.mine!==false&&t.complete).sort((x,y)=>(y.added||0)-(x.added||0)).slice(0,window._recAll?40:6);
  window._recent=recent;
  if(recent.length){const nMine=d.torrents.filter(t=>t.mine!==false&&t.complete).length;html+=`<details class="cap mineRec"${localStorage.mineOpen?" open":""} ontoggle="localStorage.mineOpen=this.open?1:''"><summary><span class="ct">✨ Your recent downloads</span><span class="muted"> · ${nMine} finished, newest first</span></summary>`+recent.map((t,i)=>{const k=crowdKind(t.name),when=t.added?ago(new Date(t.added*1000)):"";
-   return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${inPlex[t.name]?`<span class="badge inplex" title="Already in your Plex library">${inPlex[t.name]=="show"?"📺 Show in Plex":"🎬 Have it"}</span>`:'<span class="badge done">✓ ready</span>'}`+
+   return `<div class="crow mine"><span class="kind ${k[1]}">${k[0]}</span><span class="nm" title="${esc(t.name)}">${esc(t.name)}<span class="muted cmeta">${fmt(t.size)}${when?" · "+when:""}</span></span>${inPlex[t.name]?`<span class="badge inplex" title="Already in your Plex library">${inPlex[t.name]=="show"?"📺 Have show":"🎬 Have it"}</span>`:'<span class="badge done">✓ ready</span>'}`+
    `<span class="cbtns">`+(t.ftp_dir?`<button class="btn sm" title="Show it in Seedbox files" onclick="load(${esc(JSON.stringify(t.ftp_dir))})">Open</button>`:"")+
    (t.ftp_path?`<button class="btn sm cget${inPlex[t.name]=="movie"?" dim":""}" title="${inPlex[t.name]=="movie"?"You already have this. Copy it anyway?":"Copy it to your Plex PC"}" onclick="crowdGet(${i},'r')">Get</button>`:"")+`</span></div>`}).join("")+
   (d.torrents.filter(t=>t.mine!==false&&t.complete).length>6?`<div class="link" onclick="window._recAll=!window._recAll;torrents()">${window._recAll?"Show fewer":"Show more"}</div>`:"")+`</details>`}
