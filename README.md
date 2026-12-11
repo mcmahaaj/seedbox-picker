@@ -56,10 +56,17 @@ choose, and keeps your passwords in Windows Credential Manager, never in a file.
 | **Search (optional)** | Any indexer you've added to Prowlarr |
 | **Plex** | Any libraries: Movies, TV, Anime, Music, AudioBooks... |
 
+## What you need
+
+- A **Windows 10 or 11 PC that runs Plex Media Server** (Seedbox Picker runs on that PC).
+- A **seedbox** account, with its server address, username and password (usually in your provider's welcome email).
+- That's all. Python gets installed for you if it's missing.
+
 ## Install (about 3 minutes)
 
 1. On the PC that runs Plex, **[download the ZIP](https://github.com/mcmahaaj/seedbox-picker/archive/refs/heads/main.zip)**.
-2. Unzip it somewhere permanent, such as `C:\SeedboxPicker` (not inside Downloads).
+2. Open your Downloads folder, **right-click the ZIP → Extract All…**, and extract it somewhere permanent,
+   such as `C:\SeedboxPicker` (not inside Downloads). Don't run it from inside the ZIP without extracting.
 3. Double-click **start.bat**.
    - If Windows says "Windows protected your PC", click **More info → Run anyway**.
    - If Python isn't installed, it offers to install it for you. Press **Y**.
@@ -71,6 +78,16 @@ choose, and keeps your passwords in Windows Credential Manager, never in a file.
    4. **Search:** one click installs and connects Prowlarr, or point it at a Prowlarr you already have, or skip.
 5. That's it. Seedbox Picker now runs in the background and starts with Windows.
    Open **http://localhost:8765**, or the address the last setup screen shows on your phone.
+
+## If something goes wrong
+
+- **The window says Python is missing, or the install fails:** install Python from
+  [python.org/downloads](https://www.python.org/downloads/). On the first installer screen, tick
+  **Add python.exe to PATH**, then double-click `start.bat` again.
+- **"Windows protected your PC":** click **More info → Run anyway**. It shows because the app isn't from the Microsoft Store.
+- **The browser didn't open:** go to **http://localhost:8765** yourself.
+- **Still stuck:** open an [issue](https://github.com/mcmahaaj/seedbox-picker/issues) and attach `app.log` from the app folder
+  (it never contains your passwords).
 
 ## Use it from your phone or another computer
 

@@ -3,6 +3,13 @@ REM Seedbox Picker - double-click to start. The first run installs what it needs
 REM and opens a setup page in your browser.
 cd /d "%~dp0"
 title Seedbox Picker
+set "HERE=%~dp0"
+if /i not "%HERE:\AppData\Local\Temp\=%"=="%HERE%" (
+  echo It looks like start.bat is running from inside the ZIP file.
+  echo Close this window, right-click the ZIP and choose "Extract All...",
+  echo extract it to a permanent folder such as C:\SeedboxPicker, and run start.bat from there.
+  pause & exit /b 1
+)
 
 set "PY="
 where py >nul 2>nul && set "PY=py -3"
