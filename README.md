@@ -67,8 +67,46 @@ choose, and keeps your passwords in Windows Credential Manager, never in a file.
 ## What you need
 
 - A **Windows 10 or 11 PC that runs Plex Media Server** (Seedbox Picker runs on that PC).
-- A **seedbox** account, with its server address, username and password (usually in your provider's welcome email).
+- A **seedbox** account, with its server address, username and password (usually in your provider's welcome email),
+  **or** a NAS or other computer at home running qBittorrent, Deluge or Transmission ([see below](#no-seedbox-using-qbittorrent-deluge-or-transmission-at-home)).
 - That's all. Python gets installed for you if it's missing.
+
+## No seedbox? Using qBittorrent, Deluge or Transmission at home
+
+Seedbox Picker also works when your downloads happen on **another computer at home**, like a NAS
+(Synology, QNAP, Unraid) or a spare PC or Raspberry Pi running qBittorrent, Deluge or Transmission.
+It treats that computer as your "seedbox" and copies from it the same way.
+
+> **Not supported yet:** a torrent app on the **same PC as Plex**. Seedbox Picker copies over
+> SFTP or FTP, so the downloads need to be on a different machine.
+
+**1. Turn on SFTP on the downloads computer** (this is how Seedbox Picker reads its files):
+
+| Downloads computer | How to turn it on |
+|---|---|
+| **Synology** | Control Panel → **File Services** → **FTP** tab → tick **Enable SFTP service** (port 22). |
+| **QNAP** | Control Panel → **Telnet / SSH** → tick **Allow SSH connection** and **Enable SFTP**. |
+| **Unraid, Linux, Raspberry Pi** | Usually already on (it's SSH). If not: `sudo apt install openssh-server`. |
+| **Windows PC** | Settings → Apps → Optional features → **Add a feature** → **OpenSSH Server**, then start the "OpenSSH SSH Server" service. |
+
+**2. Turn on your torrent app's web page** (optional, needed for **Get** and auto-copy):
+
+| App | Where | Usual address |
+|---|---|---|
+| **qBittorrent** | Tools → Options → **Web UI** → tick **Web User Interface**, set a username and password | `http://192.168.1.20:8080` |
+| **Deluge** | Preferences → **Plugins** → tick **WebUi** (default password `deluge`) | `http://192.168.1.20:8112` |
+| **Transmission** | Edit → Preferences → **Remote** → tick **Allow remote access** | `http://192.168.1.20:9091` |
+
+Swap `192.168.1.20` for the downloads computer's own address (on Windows run `ipconfig`; on a NAS
+it's on the NAS's info page or your router's device list).
+
+**3. In Pix's setup:**
+- **Seedbox step:** server = that address (like `192.168.1.20`), protocol **SFTP**, port **22**, and the
+  username and password you sign in to that computer with.
+- **Torrent app step:** pick your app and paste the address from step 2.
+- If Pix finds your torrent app but says it can't find finished downloads, open **Advanced: where things go on the seedbox** and set
+  **Seedbox home folder** to the start of the path your app saves to that SFTP hides.
+  On Synology that's usually `/volume1` (the app saves to `/volume1/downloads`, SFTP shows `/downloads`).
 
 ## Install (about 3 minutes)
 
