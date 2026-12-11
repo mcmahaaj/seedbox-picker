@@ -2633,6 +2633,14 @@ def plexwatch_check():
         return
     names = _tasklist()
     running = PLEX_EXE.lower() in names
+    if _plexwatch_load().get("held_off"):
+        if running and _plex_answers():  # someone started Plex by hand: watch it again
+            _plexwatch_set_held(False)
+            _plexwatch_event("on", "Plex was started again; watching it.")
+        else:
+            W.update(state="stopped", msg="Plex is switched off. It won't be restarted until you switch it on.",
+                     down=0, hung=0, was_down=False)
+            return
     if not running and _plex_updating(names):
         W.update(state="updating", msg="Plex is installing an update; leaving it alone.", down=0, hung=0)
         return
@@ -2663,6 +2671,34 @@ def plexwatch_check():
             _plexwatch_restart("it was frozen, not answering for ~5 minutes", kill_first=True)
 
 
+def _plexwatch_set_held(on):
+    with _PLEXWATCH_LOCK:
+        d = _plexwatch_load()
+        d["held_off"] = bool(on)
+        _plexwatch_save(d)
+
+
+def plex_stop_gently():
+    """Ask Plex to close (like quitting it from the tray); force it only if it won't."""
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    subprocess.run(["taskkill", "/IM", PLEX_EXE], capture_output=True, timeout=60, creationflags=flags)
+    for _ in range(20):
+        time.sleep(1)
+        if PLEX_EXE.lower() not in _tasklist():
+            return
+    plex_kill()
+
+
+_PLEX_LIVE = {"t": 0, "ok": None}
+
+
+def plex_live():
+    """Is Plex answering right now? (checked at most every 10 seconds)"""
+    if time.time() - _PLEX_LIVE["t"] > 10:
+        _PLEX_LIVE.update(t=time.time(), ok=_plex_answers())
+    return _PLEX_LIVE["ok"]
+
+
 def plexwatch_loop():
     time.sleep(20)  # let Windows finish starting things after boot
     while True:
@@ -2687,9 +2723,41 @@ def plexwatch_start():
 @app.get("/api/plexwatch")
 def api_plexwatch():
     W = PLEXWATCH
-    ev = _plexwatch_load().get("events", [])[-10:][::-1]
+    d = _plexwatch_load()
+    ev = d.get("events", [])[-10:][::-1]
     return jsonify(enabled=plexwatch_enabled(), state=W["state"], msg=W["msg"], last_check=W["last_check"],
-                   events=ev, exe=plex_exe_path() if IS_WINDOWS else "")
+                   events=ev, exe=plex_exe_path() if IS_WINDOWS else "", live=plex_live(),
+                   held_off=bool(d.get("held_off")), can_power=IS_WINDOWS and _plex_is_local())
+
+
+@app.post("/api/plex/power")
+def api_plex_power():
+    """The on/off switch on the Plex PC panel: start or stop Plex Media Server itself."""
+    if not (IS_WINDOWS and _plex_is_local()):
+        abort(400, "Plex can only be switched on or off when it runs on this PC.")
+    on = bool((request.get_json(force=True) or {}).get("on"))
+    W = PLEXWATCH
+    if on:
+        _plexwatch_set_held(False)
+        W["paused_until"] = 0
+        if PLEX_EXE.lower() not in _tasklist():
+            exe = plex_exe_path()
+            if not exe:
+                abort(400, "Couldn't find Plex Media Server.exe on this PC. Set plex.exe_path in config.json.")
+            plex_start(exe)
+            _plexwatch_event("power_on", "You switched Plex on.")
+        W.update(state="restarting", msg="Starting Plex...", down=0, hung=0, was_down=False)
+    else:
+        _plexwatch_set_held(True)  # first, so the watchdog won't bring it back
+        W.update(state="stopped", msg="Stopping Plex...", down=0, hung=0)
+        try:
+            plex_stop_gently()
+        except Exception as ex:
+            abort(500, f"Couldn't stop Plex: {ex}")
+        W.update(state="stopped", msg="Plex is switched off. It won't be restarted until you switch it on.")
+        _plexwatch_event("power_off", "You switched Plex off.")
+    _PLEX_LIVE["t"] = 0
+    return api_plexwatch()
 
 
 @app.post("/api/plexwatch")
@@ -2886,6 +2954,20 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .ph .ic{font-size:30px;filter:drop-shadow(0 0 10px rgba(124,92,255,.6))}
 .plex .ph .ic{filter:drop-shadow(0 0 10px rgba(229,160,13,.6))}
 .ph h2{margin:0;font-size:18px}.ph .tag{font-size:12px;color:var(--mut)}
+.plexpill{margin-left:auto;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:999px;border:1px solid var(--line);background:#0f131c;font-size:12.5px;font-weight:600;cursor:default;white-space:nowrap}
+.plexpill .pdot{width:10px;height:10px;border-radius:50%;background:#5b6475;flex:none}
+.plexpill.ok .pdot{background:var(--ok);box-shadow:0 0 0 3px rgba(61,220,151,.18),0 0 10px rgba(61,220,151,.7)}
+.plexpill.wait .pdot{background:var(--plex2);animation:pdot 1s ease-in-out infinite}
+.plexpill.bad .pdot{background:#ff5d6c;box-shadow:0 0 10px rgba(255,93,108,.7);animation:pdot 1.4s ease-in-out infinite}
+.plexpill.upd .pdot{background:var(--seed2)}
+.plexpill.ok{border-color:rgba(61,220,151,.35)}.plexpill.bad{border-color:rgba(255,93,108,.45)}
+@keyframes pdot{50%{opacity:.35}}
+.psw{position:relative;width:38px;height:22px;flex:none;cursor:pointer}.psw input{opacity:0;width:0;height:0;position:absolute}
+.psw span{position:absolute;inset:0;border-radius:999px;background:#2a3142;transition:.2s}
+.psw span::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#c9d1e0;transition:.2s}
+.psw input:checked+span{background:var(--ok)}.psw input:checked+span::after{left:19px;background:#fff}
+.psw input:disabled+span{opacity:.5;cursor:wait}.plexpill.nopow .psw{display:none}
+@media (max-width:700px){.plexpill .plab{display:none}}
 .ph .grow{flex:1}.ph .btn{white-space:nowrap}
 .body{padding:14px 16px}
 .btn{background:#253047;color:var(--txt);border:0;border-radius:10px;padding:8px 12px;font-size:13px;cursor:pointer}
@@ -3389,7 +3471,7 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  </div>
  <div class="rightcol">
  <section class="pane plex" data-col="plex">
-  <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div></div>
+  <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div><span class="plexpill" id="plexpill" onclick="event.stopPropagation()" title="Plex Media Server"><i class="pdot"></i><span class="plab">Checking Plex...</span><label class="psw" title="Switch Plex Media Server on or off"><input type="checkbox" id="plexsw" onchange="plexPower(this)"><span></span></label></span></div>
   <div class="body">
    <div class="lbl">1 · Library</div><div class="libs" id="libs"></div>
    <div class="lbl">2 · Drive</div><div id="drives"></div>
@@ -3465,7 +3547,7 @@ async function init(){
  applyCols();try{paneInit()}catch(e){console.error("panel order",e)}if(localStorage.finOpen)$("findrawer").open=true;if(localStorage.wurl)$("wurl").value=localStorage.wurl;
  try{const w=JSON.parse(localStorage.wantLast||"null");if(w&&w.items){wantItems=w.items;wantD=w.d;wantSummary(wantItems.filter(i=>i.have).length)}}catch(e){}
  renderSortHead();autos();setInterval(autos,3000);
- checkUpdate();setInterval(checkUpdate,10*60*1000);
+ checkUpdate();setInterval(checkUpdate,10*60*1000);plexPoll();setInterval(plexPoll,15000);
 }
 let lastResults=[];
 const BCATS=[["movies","🎬","Movies"],["tv","📺","TV"],["anime","🍥","Anime"],["music","🎵","Music"],["audiobooks","🎧","Audiobooks"],["books","📚","Books"],["games","🎮","Games"],["apps","💾","Apps"]];
@@ -3666,7 +3748,21 @@ async function openSettings(){$("crowdon").checked=!localStorage.crowdOff;
  $("s_dirs").innerHTML=`<datalist id="sfolders">${opts}</datalist>`+Object.entries(s.seedbox_dirs).map(([n,d])=>`<div style="display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;margin:4px 0"><span>${libEmoji(n)} ${esc(n)}</span><input class="sdir" list="sfolders" data-n="${esc(n)}" value="${esc(d)}" placeholder="/files/..." style="padding:8px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)"></div>`).join("");
  loadPlexWatch();$("s_has").innerHTML=s.has_key?'<span class="ok">(saved ✓)</span>':"";$("s_msg").innerHTML="";$("smodal").classList.add("show");pxPoll(true);
 }
-function showPlexWatch(w){const dot={ok:"🟢",off:"⚪",down:"🔴",hung:"🟠",restarting:"🟡",updating:"🔵",gave_up:"🔴",error:"🔴",unsupported:"⚪",starting:"⚪"}[w.state]||"⚪";
+let plexBusy=false;
+function plexPill(w){const p=$("plexpill");if(!p||plexBusy)return;
+ const[c,t]=w.held_off?["off","Plex off"]:w.live?["ok","Plex running"]:w.state=="restarting"||w.state=="starting"?["wait","Plex starting..."]:
+  w.state=="updating"?["upd","Plex updating"]:w.state=="hung"?["bad","Plex not responding"]:["bad","Plex down"];
+ p.className="plexpill "+c+(w.can_power?"":" nopow");p.querySelector(".plab").textContent=t;
+ p.title=w.msg+(w.enabled&&!w.held_off?" Auto-restart is on.":"");$("plexsw").checked=!w.held_off&&(w.live||["restarting","starting","hung","updating"].includes(w.state))}
+async function plexPoll(){try{plexPill(await api("/api/plexwatch"))}catch(e){}}
+async function plexPower(cb){const on=cb.checked;
+ if(!on&&!confirm("Switch off Plex Media Server?\n\nAnyone watching right now will be cut off, and auto-restart stays paused until you switch it back on."))
+  {cb.checked=true;return}
+ plexBusy=true;cb.disabled=true;const p=$("plexpill");p.className="plexpill wait";p.querySelector(".plab").textContent=on?"Starting Plex...":"Stopping Plex...";
+ try{const w=await api("/api/plex/power",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({on})});plexBusy=false;plexPill(w)}
+ catch(e){plexBusy=false;alert(e.message);plexPoll()}cb.disabled=false;
+ if(on)[4,10,20,35,60].forEach(s=>setTimeout(plexPoll,s*1000))}
+function showPlexWatch(w){plexPill(w);const dot={ok:"🟢",off:"⚪",down:"🔴",hung:"🟠",restarting:"🟡",updating:"🔵",gave_up:"🔴",error:"🔴",unsupported:"⚪",starting:"⚪",stopped:"⚪"}[w.state]||"⚪";
  $("pw_on").checked=w.enabled;$("pw_on").disabled=w.state=="unsupported";$("pw_stat").innerHTML=`${dot} ${esc(w.msg)}`;
  $("pw_log").innerHTML=w.events.length?"Recent: "+w.events.slice(0,5).map(e=>`<div>${esc(new Date(e.t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}: ${esc(e.msg)}</div>`).join(""):""}
 async function loadPlexWatch(){try{showPlexWatch(await api("/api/plexwatch"))}catch(e){$("pw_stat").textContent=""}}
