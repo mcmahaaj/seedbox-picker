@@ -3244,8 +3244,11 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .dd .lbl2{font-size:11px;color:var(--mut);padding:6px 10px 2px;text-transform:uppercase;letter-spacing:.8px}.subgrid.nos{grid-template-columns:1fr}.subgrid.nos #season{display:none}
 .psearch{position:relative;display:flex;gap:6px;align-items:center}
 .psearch .psi{position:absolute;left:11px;font-size:13px;opacity:.7;pointer-events:none}
-#psq{flex:1;padding:9px 11px 9px 32px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:14px}
+.psbox{position:relative;flex:1;display:flex}
+#psq{flex:1;padding:9px 34px 9px 32px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:14px}
 #psq:focus{outline:none;border-color:var(--plex)}
+.psx{position:absolute;right:6px;top:50%;transform:translateY(-50%);display:none;width:24px;height:24px;border:0;border-radius:50%;background:#2a3245;color:var(--txt);cursor:pointer;font-size:12px;line-height:24px;padding:0}.psx:hover{background:var(--plex);color:#111}
+#psq:not(:placeholder-shown)+.psx{display:block}
 .psre{background:#1a2030;border:1px solid var(--line);color:var(--mut);border-radius:10px;padding:7px 11px;cursor:pointer;font-size:15px}.psre:hover{color:var(--plex2)}
 #psres{max-height:44vh;overflow:auto;margin-top:6px}#psres:empty{display:none}
 .psg{background:#1a2030;border-radius:12px;padding:9px 11px;margin:6px 0}
@@ -3667,7 +3670,7 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  <section class="pane plex" data-col="plex">
   <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div><span class="plexctl"><span class="plexpill" id="plexpill" onclick="event.stopPropagation()" title="Plex Media Server"><i class="pdot"></i><span class="plab">Checking Plex...</span><label class="psw" title="Switch Plex Media Server on or off"><input type="checkbox" id="plexsw" onchange="plexPower(this)"><span></span></label></span><span class="plexpill arpill" id="arpill" onclick="event.stopPropagation()" title="Auto-restart: starts Plex again by itself if it crashes, closes or freezes"><span class="aric">🛟</span><span class="plab">Auto-restart</span><label class="psw" title="Switch auto-restart on or off"><input type="checkbox" id="arsw" onchange="setPlexWatch(this.checked)"><span></span></label></span></span></div>
   <div class="body">
-   <div class="psearch"><span class="psi">🔎</span><input id="psq" placeholder="Find a show or movie you already have..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape'){this.value='';psChanged()}"><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button></div>
+   <div class="psearch"><span class="psi">🔎</span><span class="psbox"><input id="psq" placeholder="Find a show or movie you already have..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape')psClear()"><button type="button" id="psx" class="psx" title="Clear the search" aria-label="Clear the search" onclick="psClear()">✕</button></span><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button></div>
    <div id="psres"></div>
    <div class="lbl">1 · Library</div><div class="libs" id="libs"></div>
    <div class="lbl">2 · Drive</div><div id="drives"></div>
@@ -4094,6 +4097,7 @@ async function autoPlace(title){
  else{$("show").value=r.show;await loadSeasons();$("season").value=seasonName(r.season,new Set())}
  showDest();return true}
 let psT,psData=[],psSeq=0;
+function psClear(){const i=$("psq");i.value="";clearTimeout(psT);psSeq++;$("psres").innerHTML="";i.focus()}
 function psChanged(){clearTimeout(psT);psT=setTimeout(()=>psRun(false),220)}
 async function psRun(refresh){const q=$("psq").value.trim(),my=++psSeq;
  if(!q&&!refresh){$("psres").innerHTML="";return}
