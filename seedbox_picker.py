@@ -3734,15 +3734,15 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
  const rnd=(a,b)=>a+Math.random()*(b-a),pick=a=>a[Math.floor(Math.random()*a.length)],yarnEl=box.querySelector(".yarn"),sched=(f,ms)=>setTimeout(f,ms);
  const W=()=>box.clientWidth,cw=c=>c.getBoundingClientRect().width||80,X=c=>parseFloat(c.style.left)||0;
  /* poses: lie (loaf), sit, stand (walks), str (stretch) */
- function P(c,p){clearTimeout(c._st);c.dataset.p=p}
+ function P(c,p){if(p!="stand"){if(leaving)return;c._gid=(c._gid||0)+1;if(c.classList.contains("run")||c.style.transition.indexOf("left")>=0){const cur=getComputedStyle(c).left;c.style.transition="none";c.style.left=cur;c.classList.remove("run")}}clearTimeout(c._st);c.dataset.p=p}
  function settle(c,ms){clearTimeout(c._st);c._st=setTimeout(()=>{if(c.dataset.p=="stand"&&!c.classList.contains("run"))P(c,Math.random()<.55?"sit":"lie")},ms)}
  const face=(c,right)=>c.classList.toggle("r",!!right);
  const clear=c=>c.classList.remove("sleep","groom","lean-l","lean-r","wiggle","pounce","run","side","curl","roll");
  function wake(){cats.forEach(clear);gap.splice(0,3,-64,0,66)}
- function go(c,x,ms,delay){ms=ms||900;delay=delay||0;const nx=Math.max(4,Math.min(W()-cw(c)-4,x-cw(c)/2)),old=X(c);
-  sched(()=>{clear(c);P(c,"stand");if(Math.abs(nx-old)>3)face(c,nx>old);c.style.setProperty("--tilt",(nx<old?-4:4)+"deg");
-   c.style.transition=`left ${ms}ms cubic-bezier(.45,.05,.3,1)`;c.classList.add("run");c.style.left=nx+"px";
-   sched(()=>{c.classList.remove("run");settle(c,rnd(1200,3500))},ms)},delay)}
+ function go(c,x,ms,delay){ms=ms||900;delay=delay||0;const nx=Math.max(4,Math.min(W()-cw(c)-4,x-cw(c)/2)),gid=c._gid=(c._gid||0)+1;
+  sched(()=>{if(c._gid!==gid||leaving)return;const old=X(c),up=c.dataset.p=="stand"?0:220;clear(c);P(c,"stand");if(Math.abs(nx-old)>3)face(c,nx>old);c.style.setProperty("--tilt",(nx<old?-4:4)+"deg");
+   c.style.transition=`left ${ms}ms cubic-bezier(.45,.05,.3,1) ${up}ms`;c.classList.add("run");c.style.left=nx+"px";
+   sched(()=>{if(c._gid!==gid)return;c.classList.remove("run");c.style.transition="none";settle(c,rnd(1200,3500))},ms+up)},delay)}
  function snap(x){cats.forEach((c,i)=>{c.style.transition="none";c.style.left=Math.max(4,Math.min(W()-cw(c)-4,x+gap[i]-cw(c)/2))+"px"})}
  function place(x){cats.forEach((c,i)=>go(c,x+gap[i],900,i*120))}
  function blinkLoop(){cats.forEach(c=>{if(Math.random()<.5&&!c.classList.contains("sleep")){c.classList.add("blink");setTimeout(()=>c.classList.remove("blink"),160)}});setTimeout(blinkLoop,rnd(2500,5000))}
@@ -3794,7 +3794,7 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
    cats.forEach((c,i)=>go(c,W()/2+gap[i],1500,60+(2-i)*220));sched(()=>acts.meow(cats[1]),2100);busyUntil=Date.now()+7000;return}
   if(quiet){box.classList.add("off");document.body.classList.remove("catsout");return}
   leaving=true;btn.disabled=true;const far=window.innerWidth-box.getBoundingClientRect().left+40;
-  cats.slice().sort((a,b)=>X(b)-X(a)).forEach((c,i)=>sched(()=>{clear(c);P(c,"stand");face(c,true);c.classList.add("run");
+  cats.slice().sort((a,b)=>X(b)-X(a)).forEach((c,i)=>sched(()=>{c._gid=(c._gid||0)+1;clear(c);P(c,"stand");face(c,true);c.classList.add("run");
    c.style.transition="left 1500ms cubic-bezier(.5,0,.8,.6)";c.style.left=far+"px"},150+i*260));
   sched(()=>{box.classList.add("off");document.body.classList.remove("catsout");leaving=false;btn.disabled=false;label(false);cats.forEach(c=>{clear(c);P(c,"lie")})},2400)}
  btn.addEventListener("click",e=>{e.stopPropagation();if(!leaving)setOut(box.classList.contains("off"))});
