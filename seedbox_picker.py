@@ -3025,16 +3025,16 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .housecats .cat.pounce{animation:pounce .7s ease-in-out}
 @keyframes pounce{0%{transform:translateY(0)}15%{transform:translateY(3px) scale(1.05,.92)}50%{transform:translateY(-34px) rotate(var(--tilt,0deg))}85%{transform:translateY(0) scale(1.06,.9)}100%{transform:none}}
 .housecats .cat.wiggle .pose{animation:wiggle .5s ease-in-out 3}
-@keyframes wiggle{25%{transform:rotate(-6deg) translateY(1px)}75%{transform:rotate(6deg) translateY(1px)}}
+@keyframes wiggle{0%,100%{transform:scale(1,.94)}25%{transform:translateX(-2px) scale(1,.92)}75%{transform:translateX(2px) scale(1,.92)}}
 .housecats .cat.run{animation:catbob .32s ease-in-out infinite}
 .housecats .cat{overflow:visible}
-.housecats .cat.side .pose{transform-origin:20% 100%;transform:rotate(-14deg) scale(1.06,.9)}
+.housecats .cat.side .pose{transform:scale(1.08,.86)}
 .housecats .cat.curl .pose{transform:scale(1.12,.8)}
 .housecats .cat.side .ey,.housecats .cat.side .pu,.housecats .cat.curl .ey,.housecats .cat.curl .pu{display:none}
 .housecats .cat.side .shut,.housecats .cat.curl .shut{display:inline}
 .housecats .cat.curl .zz{display:inline;animation:zzz 2.4s ease-in-out infinite}
 .housecats .cat.roll .pose{animation:roll .9s ease-in-out}
-@keyframes roll{0%{transform:none}50%{transform:translateY(-10px) rotate(180deg)}100%{transform:rotate(360deg)}}
+@keyframes roll{0%{transform:none}25%{transform:scale(1.08,.86)}55%{transform:translateY(-18px) scale(.95,1.06)}80%{transform:scale(1.07,.9)}100%{transform:none}}
 .housecats .meow{position:absolute;bottom:120px;left:0;padding:4px 10px;border-radius:12px;background:#fff;color:#3a3040;font:800 12px/1.2 system-ui,sans-serif;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;white-space:nowrap}
 .housecats .meow::after{content:"";position:absolute;left:16px;bottom:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
 .housecats .meow.on{opacity:1;transform:none}
@@ -3048,8 +3048,8 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .housecats .cat.stretch .pose{animation:stretch 1.6s ease-in-out}
 @keyframes stretch{40%{transform:scale(1.16,.84)}70%{transform:scale(.96,1.05)}}
 .housecats .cat.groom .pose{animation:groom 1.8s ease-in-out}
-@keyframes groom{20%,60%{transform:rotate(-7deg)}40%,80%{transform:rotate(5deg)}}
-.housecats .cat.lean-r .pose{transform:rotate(7deg)}.housecats .cat.lean-l .pose{transform:rotate(-7deg)}
+@keyframes groom{20%,60%{transform:rotate(-3deg)}40%,80%{transform:rotate(3deg)}}
+.housecats .cat.lean-r .pose{transform:rotate(3deg)}.housecats .cat.lean-l .pose{transform:rotate(-3deg)}
 .beastbar{display:flex;justify-content:center;margin:6px 0 22px}.beastbtn{background:#1a2030;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:7px 16px;font:600 13px system-ui,sans-serif;cursor:pointer;transition:.2s}.beastbtn:hover{color:var(--txt);border-color:var(--seed);transform:translateY(-1px)}
 .housecats.off{display:none}.housecats:not(.off){margin-bottom:4px}
 .housecats.off+.beastbar{margin-top:18px}
@@ -3745,6 +3745,7 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
  function blinkLoop(){cats.forEach(c=>{if(Math.random()<.5&&!c.classList.contains("sleep")){c.classList.add("blink");setTimeout(()=>c.classList.remove("blink"),160)}});setTimeout(blinkLoop,rnd(2500,5000))}
  blinkLoop();
  function lieDown(c,cls,d){clear(c);P(c,"lie");if(cls){void c.offsetWidth;c.classList.add(cls);if(d)sched(()=>c.classList.remove(cls),d)}}
+ function hopUp(c){clear(c);P(c,"stand");void c.offsetWidth;c.classList.add("roll");sched(()=>{c.classList.remove("roll");settle(c,rnd(1500,3000))},950)}
  function doStretch(c){clear(c);P(c,"str");sched(()=>{if(c.dataset.p=="str")P(c,"sit")},1800)}
  function doGroom(c){clear(c);P(c,"sit");void c.offsetWidth;c.classList.add("groom");sched(()=>c.classList.remove("groom"),1900)}
  const acts={
@@ -3771,7 +3772,7 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
   nap(){const c=pick(cats);lieDown(c,"sleep",rnd(7000,11000));return 1500},
   side(){const c=pick(cats);lieDown(c,"side",rnd(6000,10000));return 1500},
   curl(){const c=pick(cats);lieDown(c,"curl",rnd(7000,12000));return 1500},
-  roll(){const c=pick(cats);lieDown(c,"roll",950);return 1200},
+  roll(){hopUp(pick(cats));return 1200},
   meow(c){c=c||pick(cats);const m=box.querySelector(".meow"),r=c.getBoundingClientRect(),b=box.getBoundingClientRect();
    if(c.dataset.p=="lie"&&!c.classList.contains("sleep"))P(c,"sit");
    m.textContent=pick(["meow!","mrrp?","mew!","purrr…","mrow!","nya~"]);m.style.left=(r.left-b.left+r.width*.35)+"px";m.style.bottom=Math.min(r.height-14,140)+"px";
@@ -3801,7 +3802,7 @@ document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("sm
    const near=cats.slice().sort((a,b)=>Math.abs(a.getBoundingClientRect().left+cw(a)/2-e.clientX)-Math.abs(b.getBoundingClientRect().left+cw(b)/2-e.clientX))[0];
    const act=pick(["pounce","roll","meow","chase","yarn","side","curl","stretch","groom","meow","sit"]);
    if(act=="meow")acts.meow(near);else if(act=="stretch")doStretch(near);else if(act=="groom")doGroom(near);else if(act=="sit"){clear(near);P(near,"sit")}
-   else if(["roll","side","curl"].includes(act)){cats.forEach(c=>{if(c!==near)c.classList.remove("side","curl")});lieDown(near,act,act=="roll"?950:rnd(4000,7000))}
+   else if(act=="roll")hopUp(near);else if(["side","curl"].includes(act)){cats.forEach(c=>{if(c!==near)c.classList.remove("side","curl")});lieDown(near,act,rnd(4000,7000))}
    else acts[act]();busyUntil=Date.now()+5000;return}
   tx=e.clientX-r.left;wake();busyUntil=Date.now()+4000;place(tx)});
  let raf=0,mx=0,my=0;
