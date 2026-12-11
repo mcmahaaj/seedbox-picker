@@ -2969,6 +2969,9 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .ph .ic{font-size:30px;filter:drop-shadow(0 0 10px rgba(124,92,255,.6))}
 .plex .ph .ic{filter:drop-shadow(0 0 10px rgba(229,160,13,.6))}
 .ph h2{margin:0;font-size:18px}.ph .tag{font-size:12px;color:var(--mut)}
+.plex>.ph{flex-wrap:wrap;row-gap:10px}.plex>.ph>div{flex:1 1 auto;min-width:0}.plex>.ph h2,.plex>.ph .tag{white-space:nowrap}
+.plexctl{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}.plexctl .plexpill{margin-left:0}.arpill .aric{font-size:14px;filter:grayscale(1);opacity:.5;transition:.2s}
+.arpill.on .aric{filter:none;opacity:1}.arpill.on{border-color:rgba(61,220,151,.35)}.arpill.paused .plab{opacity:.55}
 .plexpill{margin-left:auto;display:flex;align-items:center;gap:8px;padding:6px 8px 6px 12px;border-radius:999px;border:1px solid var(--line);background:#0f131c;font-size:12.5px;font-weight:600;cursor:default;white-space:nowrap}
 .plexpill .pdot{width:10px;height:10px;border-radius:50%;background:#5b6475;flex:none}
 .plexpill.ok .pdot{background:var(--ok);box-shadow:0 0 0 3px rgba(61,220,151,.18),0 0 10px rgba(61,220,151,.7)}
@@ -3486,7 +3489,7 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  </div>
  <div class="rightcol">
  <section class="pane plex" data-col="plex">
-  <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div><span class="plexpill" id="plexpill" onclick="event.stopPropagation()" title="Plex Media Server"><i class="pdot"></i><span class="plab">Checking Plex...</span><label class="psw" title="Switch Plex Media Server on or off"><input type="checkbox" id="plexsw" onchange="plexPower(this)"><span></span></label></span></div>
+  <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div><span class="plexctl"><span class="plexpill" id="plexpill" onclick="event.stopPropagation()" title="Plex Media Server"><i class="pdot"></i><span class="plab">Checking Plex...</span><label class="psw" title="Switch Plex Media Server on or off"><input type="checkbox" id="plexsw" onchange="plexPower(this)"><span></span></label></span><span class="plexpill arpill" id="arpill" onclick="event.stopPropagation()" title="Auto-restart: starts Plex again by itself if it crashes, closes or freezes"><span class="aric">🛟</span><span class="plab">Auto-restart</span><label class="psw" title="Switch auto-restart on or off"><input type="checkbox" id="arsw" onchange="setPlexWatch(this.checked)"><span></span></label></span></span></div>
   <div class="body">
    <div class="lbl">1 · Library</div><div class="libs" id="libs"></div>
    <div class="lbl">2 · Drive</div><div id="drives"></div>
@@ -3768,7 +3771,10 @@ function plexPill(w){const p=$("plexpill");if(!p||plexBusy)return;
  const[c,t]=w.held_off?["off","Plex off"]:w.live?["ok","Plex running"]:w.state=="restarting"||w.state=="starting"?["wait","Plex starting..."]:
   w.state=="updating"?["upd","Plex updating"]:w.state=="hung"?["bad","Plex not responding"]:["bad","Plex down"];
  p.className="plexpill "+c+(w.can_power?"":" nopow");p.querySelector(".plab").textContent=t;
- p.title=w.msg+(w.enabled&&!w.held_off?" Auto-restart is on.":"");$("plexsw").checked=!w.held_off&&(w.live||["restarting","starting","hung","updating"].includes(w.state))}
+ p.title=w.msg+(w.enabled&&!w.held_off?" Auto-restart is on.":"");
+ const a=$("arpill");if(a){a.style.display=w.state=="unsupported"?"none":"";a.className="plexpill arpill"+(w.enabled?" on":"")+(w.enabled&&w.held_off?" paused":"");
+  a.querySelector(".plab").textContent="Auto-restart "+(w.enabled?(w.held_off?"paused":"on"):"off");$("arsw").checked=w.enabled;
+  a.title=w.enabled?(w.held_off?"Auto-restart is on, but paused while you have Plex switched off.":"Auto-restart is on: Plex is started again by itself if it crashes, closes or freezes."):"Auto-restart is off: if Plex stops, it stays stopped."}$("plexsw").checked=!w.held_off&&(w.live||["restarting","starting","hung","updating"].includes(w.state))}
 async function plexPoll(){try{plexPill(await api("/api/plexwatch"))}catch(e){}}
 async function plexPower(cb){const on=cb.checked;
  if(!on&&!confirm("Switch off Plex Media Server?\n\nAnyone watching right now will be cut off, and auto-restart stays paused until you switch it back on."))
@@ -3781,7 +3787,7 @@ function showPlexWatch(w){plexPill(w);const dot={ok:"🟢",off:"⚪",down:"🔴"
  $("pw_on").checked=w.enabled;$("pw_on").disabled=w.state=="unsupported";$("pw_stat").innerHTML=`${dot} ${esc(w.msg)}`;
  $("pw_log").innerHTML=w.events.length?"Recent: "+w.events.slice(0,5).map(e=>`<div>${esc(new Date(e.t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}: ${esc(e.msg)}</div>`).join(""):""}
 async function loadPlexWatch(){try{showPlexWatch(await api("/api/plexwatch"))}catch(e){$("pw_stat").textContent=""}}
-async function setPlexWatch(on){try{showPlexWatch(await api("/api/plexwatch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:on})}));setTimeout(loadPlexWatch,4000)}catch(e){$("pw_stat").innerHTML=`<span class="warn">${esc(e.message)}</span>`}}
+async function setPlexWatch(on){try{showPlexWatch(await api("/api/plexwatch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:on})}));setTimeout(loadPlexWatch,4000)}catch(e){$("pw_stat").innerHTML=`<span class="warn">${esc(e.message)}</span>`;plexPoll()}}
 async function saveSettings(){
  $("s_msg").innerHTML='<span class="muted">Saving...</span>';
  try{const r=await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prowlarr_url:$("s_url").value,prowlarr_api_key:$("s_key").value,update_source:$("s_upd").value,seedbox_dirs:Object.fromEntries([...document.querySelectorAll(".sdir")].map(i=>[i.dataset.n,i.value]))})});
