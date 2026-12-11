@@ -2585,7 +2585,10 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 /* browser */
 .crumbs{font-size:13px;margin:12px 0 6px;color:var(--mut)}
 .crumbs span{cursor:pointer;color:var(--seed2)}
-.list{max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.list{max-height:56vh;overflow:auto;border:1px solid var(--line);border-radius:12px;position:relative}
+.list.loading #rows{opacity:.35;pointer-events:none;transition:opacity .15s}
+.list.loading::after{content:"";position:absolute;top:46px;left:calc(50% - 13px);width:26px;height:26px;border:3px solid rgba(124,92,255,.25);border-top-color:#7c5cff;border-radius:50%;animation:lspin .7s linear infinite}
+@keyframes lspin{to{transform:rotate(360deg)}}
 .row{display:grid;grid-template-columns:30px minmax(0,1fr) 72px 84px 150px;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #1b2232;font-size:14px;transition:background .15s}
 .row:hover{background:#161c2a}.row.sel{background:rgba(124,92,255,.14)}
 .row .n{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
@@ -3382,15 +3385,24 @@ function showDest(){
  $("subhint").innerHTML=hint;
  $("dest").innerHTML=folder?`<b>Lands in:</b> ${esc(folder+(sub?(folder.endsWith("\\")?"":"\\")+sub:""))}`:`<span class="warn">No drive available for this library</span>`;
 }
+let loadSeq=0;
 async function load(path){
- $("rows").innerHTML='<div class="row"><span></span><span class="muted">Loading...</span></div>';
+ const box=$("rows").closest(".list"),my=++loadSeq,first=!lastEntries;
+ if(first)$("rows").innerHTML='<div class="row"><span></span><span class="muted">Loading...</span></div>';
+ const h0=box.getBoundingClientRect().height;box.classList.add("loading");
+ const done=()=>{if(my!=loadSeq)return;box.classList.remove("loading");
+  // keep the old height, then glide to the new one
+  box.style.height=h0+"px";box.scrollTop=0;const sh=box.querySelector(".sorthead"),h1=Math.min((sh?sh.offsetHeight:0)+$("rows").offsetHeight+2,window.innerHeight*0.56);
+  requestAnimationFrame(()=>{box.style.transition="height .28s ease";box.style.height=h1+"px";
+   setTimeout(()=>{if(my==loadSeq){box.style.transition="";box.style.height=""}},320)})};
  try{
   const d=await api("/api/list?path="+encodeURIComponent(path));cur=d.path;
   const rel=cur.slice(root.length).split("/").filter(Boolean);let acc=root;
   let html=`<span data-p="${esc(root)}" onclick="load(this.dataset.p)">☁ Seedbox</span>`;
   for(const p of rel){acc+=(acc.endsWith("/")?"":"/")+p;html+=` / <span data-p="${esc(acc)}" onclick="load(this.dataset.p)">${esc(p)}</span>`}
-  $("crumbs").innerHTML=html;lastEntries=d.entries;renderRows();
- }catch(err){$("rows").innerHTML=`<div class="row"><span></span><span class="warn">${esc(err.message)}</span></div>`}
+  if(my!=loadSeq)return;
+  $("crumbs").innerHTML=html;lastEntries=d.entries;renderRows();done();
+ }catch(err){if(my!=loadSeq)return;$("rows").innerHTML=`<div class="row"><span></span><span class="warn">${esc(err.message)}</span></div>`;done()}
 }
 let sortKey=localStorage.getItem("sortKey")||"mtime",sortDir=+(localStorage.getItem("sortDir")||-1);
 function renderSortHead(){
