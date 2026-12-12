@@ -9,3 +9,6 @@ __pycache__/
 resume.json
 wanthave.json
 browse_cache.json
+missing_cache.json
+missing_result.json
+missing_hidden.json
