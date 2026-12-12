@@ -2612,6 +2612,12 @@ def api_missing_show():
     return jsonify(result=res)
 
 
+@app.get("/api/missing/shows")
+def api_missing_shows():
+    """Names of every show you have, for the pick-a-show box."""
+    return jsonify(shows=[s["title"] for s in _library_shows()])
+
+
 @app.post("/api/missing/hide")
 def api_missing_hide():
     b = request.get_json(force=True) or {}
@@ -3767,6 +3773,7 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .missbtn{margin-top:8px;width:100%;display:flex;align-items:center;gap:8px;justify-content:center;background:#1a2030;border:1px dashed #3a4560;color:var(--txt);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:13px}.missbtn:hover{border-color:var(--plex);color:var(--plex2)}
 .psmiss{margin-left:auto;font-size:11px;background:#222a3b;border:0;color:var(--plex2);border-radius:999px;padding:2px 9px;cursor:pointer;white-space:nowrap}.psmiss:hover{background:#2d374d}
 #mmodal .card{width:min(880px,95vw);max-height:88vh;display:flex;flex-direction:column}
+.mpick{display:flex;gap:8px;align-items:center;margin-top:10px}.mpick input{flex:1;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:13.5px}.mpick input:focus{outline:none;border-color:var(--plex)}
 #mbody{overflow:auto;flex:1;min-height:120px;margin-top:10px;padding-right:4px}
 .mhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mhead h3{margin:0;flex:1}
 .mprog{height:6px;background:#222a3b;border-radius:4px;overflow:hidden;margin:8px 0 4px}.mprog>i{display:block;height:100%;background:linear-gradient(90deg,var(--plex),var(--plex2));transition:width .4s}
@@ -4245,7 +4252,8 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  <div class="acts"><button class="btn" onclick="$('smodal').classList.remove('show')">Close</button><button class="btn go2" onclick="saveSettings()">Save</button></div>
 </div></div>
 <div class="modal" id="mmodal" onclick="if(event.target==this)closeMissing()"><div class="card">
- <div class="mhead"><h3>📺 Missing episodes</h3><span class="muted" id="mwhen"></span><button class="btn go2" id="mrun" onclick="missRun()">Check my shows</button><button class="btn" onclick="closeMissing()">Close</button></div>
+ <div class="mhead"><h3>📺 Missing episodes</h3><span class="muted" id="mwhen"></span><button class="btn go2" id="mrun" onclick="missRun()">Check all TV shows</button><button class="btn" onclick="closeMissing()">Close</button></div>
+ <div class="mpick"><input id="mshow" list="mshows" placeholder="Or pick one show: type its name..." autocomplete="off" onkeydown="if(event.key=='Enter')missPick()"><datalist id="mshows"></datalist><button class="btn" onclick="missPick()">Check this show</button></div>
  <div id="mbody"></div>
 </div></div>
 <div class="modal" id="modal"><div class="card">
@@ -4634,14 +4642,18 @@ async function autoPlace(title){
 let miss=null,missHidden=[],missT=0,missOnly=null,missSt={};
 const p2=n=>String(n).padStart(2,"0");
 function missName(t){return String(t).replace(/\s*\((19|20)\d{2}\)\s*$/,"")}
-async function openMissing(){missOnly=null;$("mmodal").classList.add("show");await missLoad()}
+let missNames=null;
+async function missLoadNames(){if(missNames)return;try{const d=await api("/api/missing/shows");missNames=d.shows;$("mshows").innerHTML=missNames.map(n=>`<option value="${esc(n)}">`).join("")}catch(e){}}
+function missPick(){const v=$("mshow").value.trim();if(!v){$("mshow").focus();return}
+ const hit=(missNames||[]).find(n=>n.toLowerCase()==v.toLowerCase())||(missNames||[]).find(n=>n.toLowerCase().includes(v.toLowerCase()));missShow(hit||v)}
+async function openMissing(){missOnly=null;$("mmodal").classList.add("show");missLoadNames();await missLoad()}
 function closeMissing(){$("mmodal").classList.remove("show");clearTimeout(missT)}
 async function missLoad(){clearTimeout(missT);
  try{const d=await api("/api/missing");miss=d.result;missHidden=d.hidden||[];missSt=d.status;missRender();
   if(d.status.running&&$("mmodal").classList.contains("show"))missT=setTimeout(missLoad,1500)}
  catch(e){$("mbody").innerHTML=`<div class="mempty">${esc(e.message)}</div>`}}
 async function missRun(){missOnly=null;try{const d=await api("/api/missing/run",{method:"POST"});missSt=d.status;missRender();missT=setTimeout(missLoad,1200)}catch(e){alert(e.message)}}
-async function missShow(name){missOnly={loading:name};$("mmodal").classList.add("show");missRender();
+async function missShow(name){missOnly={loading:name};$("mmodal").classList.add("show");$("mshow").value=name;missLoadNames();missRender();
  try{const d=await api("/api/missing/show?name="+encodeURIComponent(name));missOnly=d.result}catch(e){missOnly={error:e.message}}
  if(!miss){try{const d=await api("/api/missing");miss=d.result;missHidden=d.hidden||[];missSt=d.status}catch(e){}}
  missRender()}
@@ -4668,7 +4680,7 @@ function missCard(r,open){const t=esc(JSON.stringify(r.title));
   <div class="msb">${rows}<div class="mfoot">${done.length?`<span>✓ Complete: ${done.join(", ")}</span>`:""}${nx}<span style="flex:1"></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">Episode list ↗</a>`:""}<button class="lnk" onclick="missHide(${esc(JSON.stringify(r.key))})">Don't list this show</button></div></div></details>`}
 function missRender(){
  const st=missSt||{},run=st.running;
- $("mrun").disabled=!!run;$("mrun").textContent=run?"Checking…":miss?"↻ Check again":"Check my shows";
+ $("mrun").disabled=!!run;$("mrun").textContent=run?"Checking…":miss?"↻ Check all TV shows again":"Check all TV shows";
  $("mwhen").textContent=miss&&!run?"Last checked "+missAgo(miss.at):"";
  const b=$("mbody");
  if(missOnly){
@@ -4676,12 +4688,12 @@ function missRender(){
   if(missOnly.error){b.innerHTML=`<div class="mempty"><b>Couldn't check that show</b>${esc(missOnly.error)}</div>`;return}
   const r=missOnly.shows[0];
   b.innerHTML=(r?missCard(missView(r,true),true):`<div class="mempty"><b>${esc(missOnly.only)}</b>${missOnly.unmatched.length?"Couldn't find this show on TVmaze, so there's no episode list to compare with.":"Couldn't read episode numbers from the file names (they need something like S01E05)."}</div>`)+
-   `<div class="muted" style="margin-top:10px">Want the whole library? <button class="lnk" style="background:none;border:0;color:var(--seed2);cursor:pointer;text-decoration:underline" onclick="missOnly=null;missRender()">See all shows</button></div>`;return}
+   `<div class="muted" style="margin-top:10px">Want the whole library? <button class="lnk" style="background:none;border:0;color:var(--seed2);cursor:pointer;text-decoration:underline" onclick="missOnly=null;$('mshow').value='';missRender()">See all shows</button></div>`;return}
  let prog="";
  if(run){const pc=st.total?Math.round(100*st.done/st.total):3;
   prog=`<div class="mprog"><i style="width:${pc}%"></i></div><div class="muted" style="font-size:12.5px;margin-bottom:10px">${st.total?`Checking ${st.done+1} of ${st.total}: ${esc(st.show||"")}`:esc(st.show||"Starting")}… <span style="opacity:.7">(about a second per show the first time, quicker after)</span></div>`}
  if(st.error&&!run)prog+=`<div class="warn" style="margin-bottom:8px">The last check stopped: ${esc(st.error)}</div>`;
- if(!miss){b.innerHTML=prog+(run?pixLoader("Reading your shows…","Looking at every TV and anime folder and what Plex lists",3,true):`<div class="mempty"><b>Which episodes are you missing?</b>Checks every show in your library against the full list of aired episodes (from TVmaze) and lists the gaps, season by season.<br>Upcoming episodes and specials aren't counted.</div>`);return}
+ if(!miss){b.innerHTML=prog+(run?pixLoader("Reading your shows…","Looking at every TV and anime folder and what Plex lists",3,true):`<div class="mempty"><b>Which episodes are you missing?</b><b style="font-size:14px;font-weight:400;color:var(--mut)">Click <span style="color:var(--plex2)">Check all TV shows</span> to go through your whole library, or type a show name above to check just that one.</b>Each show is compared with its full list of aired episodes (from TVmaze), and the gaps are listed season by season. Upcoming episodes and specials aren't counted.</div>`);return}
  const whole=localStorage.missWhole!="0",q=(localStorage.missQ||"").toLowerCase(),sort=localStorage.missSort||"most";
  const hid=new Set(missHidden);
  let all=miss.shows.filter(r=>!hid.has(r.key)).map(r=>missView(r,whole));
