@@ -28,6 +28,7 @@ at home, including your phone.
   You can also drop `.torrent` files onto the page.
 - **TV made easy:** shows and seasons go into `Show/Season 01` folders automatically.
 - **Find what you have:** type a name in the Plex PC search box to see which drive a show or movie is on, even when a show's seasons are split across drives. Click a result (or a season) to send new downloads there.
+- **Find missing episodes:** click 📺 Find missing episodes (or "missing eps?" on a show in the Plex PC search). It compares every show you have with its full list of aired episodes from TVmaze and lists the gaps by show and season. Click an episode or a season to search your trackers for it.
 - **Want list:** paste a Letterboxd or IMDb list to see what you don't have yet.
 - **Your layout:** drag the ⠿ handle (or tap ↑ ↓) to stack the left panels in the order you like.
 - **Updates itself:** a glowing button appears when there's a new version.
