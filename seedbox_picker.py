@@ -2629,6 +2629,415 @@ def api_missing_hide():
     return jsonify(hidden=hidden)
 
 
+# ---- Missing movies: a series, franchise, director or actor's films vs. your movie library (Wikidata, free, no key) ----
+WD_SPARQL = "https://query.wikidata.org/sparql"
+WD_API = "https://www.wikidata.org/w/api.php"
+WD_UA = "seedbox-picker/1.0 (https://github.com/mcmahaaj/seedbox-picker)"
+MMISS_CACHE_PATH = os.path.join(APP_DIR, "movie_missing_cache.json")    # Wikidata answers, so a re-check is quick
+MMISS_RESULT_PATH = os.path.join(APP_DIR, "movie_missing_result.json")  # the last collection check, shown again on open
+MMISS_HIDE_PATH = os.path.join(APP_DIR, "movie_missing_hidden.json")    # collections you told it to stop listing
+_MMISS = {"running": False, "done": 0, "total": 0, "step": "", "error": ""}
+_MMISS_LOCK = threading.Lock()
+_WD_LOCK = threading.Lock()
+_WD_LAST = [0.0]
+_WD_CACHE = {}
+_WD_CACHE_LOCK = threading.Lock()
+_FILM_ROLES = ("series", "franchise", "director", "actor")
+
+
+def _wd_fetch(url, data=None, timeout=60):
+    """GET/POST to Wikidata, one call at a time with a short gap, as Wikidata asks of tools."""
+    for attempt in range(4):
+        with _WD_LOCK:
+            wait_s = _WD_LAST[0] + 0.4 - time.time()
+            if wait_s > 0:
+                time.sleep(wait_s)
+            _WD_LAST[0] = time.time()
+        req = urllib.request.Request(url, data=data, headers={
+            "User-Agent": WD_UA, "Accept": "application/sparql-results+json, application/json",
+            **({"Content-Type": "application/x-www-form-urlencoded"} if data else {})})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
+                return json.loads(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as ex:
+            if ex.code in (429, 503) and attempt < 3:
+                try:
+                    pause = min(int(ex.headers.get("Retry-After") or 0), 30)
+                except ValueError:
+                    pause = 0
+                time.sleep(pause or 3 + attempt * 4)
+                continue
+            raise
+    return None
+
+
+def _wd_cache_get(k, max_age):
+    with _WD_CACHE_LOCK:
+        if not _WD_CACHE:
+            _WD_CACHE.update(_json_load(MMISS_CACHE_PATH, {}))
+        hit = _WD_CACHE.get(k)
+    return hit["v"] if hit and time.time() - hit["t"] < max_age else None
+
+
+def _wd_cache_put(k, v):
+    with _WD_CACHE_LOCK:
+        _WD_CACHE[k] = {"t": time.time(), "v": v}
+        if len(_WD_CACHE) > 600:  # keep the file small: drop the oldest answers
+            for old in sorted(_WD_CACHE, key=lambda x: _WD_CACHE[x]["t"])[:len(_WD_CACHE) - 500]:
+                _WD_CACHE.pop(old, None)
+        try:
+            _json_save(MMISS_CACHE_PATH, _WD_CACHE)
+        except OSError:
+            pass
+
+
+def _sparql(q, max_age=3 * 86400):
+    """Run a Wikidata query; answers are kept for a few days."""
+    import hashlib
+    k = "q:" + hashlib.sha1(q.encode("utf-8")).hexdigest()
+    got = _wd_cache_get(k, max_age)
+    if got is not None:
+        return got
+    d = _wd_fetch(WD_SPARQL, urllib.parse.urlencode({"query": q, "format": "json"}).encode("utf-8"), timeout=70)
+    rows = [{n: (v.get("value") or "") for n, v in b.items()} for b in ((d or {}).get("results") or {}).get("bindings") or []]
+    _wd_cache_put(k, rows)
+    return rows
+
+
+def _qid(uri):
+    return (uri or "").rsplit("/", 1)[-1]
+
+
+_WD_FILM = "?film wdt:P31/wdt:P279* wd:Q11424 . MINUS { ?film wdt:P31 wd:Q24862 }"  # a film, but not a short film
+
+
+def _wd_film_pattern(role, qid):
+    if role == "series":
+        return (f"{{ ?film p:P179 ?st . ?st ps:P179 wd:{qid} . OPTIONAL {{ ?st pq:P1545 ?ord }} }}"
+                f" UNION {{ ?film wdt:P179/wdt:P179 wd:{qid} }}")
+    if role == "franchise":
+        return (f"{{ ?film wdt:P8345 wd:{qid} }} UNION {{ ?film wdt:P179/wdt:P8345 wd:{qid} }}"
+                f" UNION {{ ?film wdt:P179 wd:{qid} }} UNION {{ ?film wdt:P179/wdt:P179 wd:{qid} }}")
+    if role == "director":
+        return f"?film wdt:P57 wd:{qid} ."
+    return f"?film wdt:P161 wd:{qid} ."
+
+
+def _wd_films(rows):
+    """SPARQL rows -> one entry per film (earliest release date, first ids seen)."""
+    films = {}
+    for r in rows:
+        q = _qid(r.get("film"))
+        if not q:
+            continue
+        f = films.setdefault(q, {"qid": q, "title": r.get("filmLabel") or q, "date": "", "imdb": "", "tmdb": "", "ord": ""})
+        d = (r.get("date") or "")[:10]
+        if d and (not f["date"] or d < f["date"]):
+            f["date"] = d
+        for k in ("imdb", "tmdb", "ord"):
+            if r.get(k) and not f[k]:
+                f[k] = r[k]
+    for f in films.values():
+        f["year"] = int(f["date"][:4]) if f["date"][:4].isdigit() else None
+        if f["title"] == f["qid"]:  # no English name on Wikidata
+            f["title"] = ""
+    return [f for f in films.values() if f["title"]]
+
+
+_FILM_SELECT = ("OPTIONAL { ?film wdt:P577 ?date } OPTIONAL { ?film wdt:P345 ?imdb } OPTIONAL { ?film wdt:P4947 ?tmdb }"
+                " SERVICE wikibase:label { bd:serviceParam wikibase:language \"en,mul\". }")
+
+
+def _library_movies():
+    """Every movie Plex lists, with the IMDb / TMDB ids Plex matched it to. [{title, year, imdb, tmdb}]"""
+    out = []
+    base = ((CFG.get("plex") or {}).get("url") or "http://127.0.0.1:32400").rstrip("/")
+    tok = _plex_token()
+
+    def get(path):
+        req = urllib.request.Request(base + path, headers={"Accept": "application/json", **({"X-Plex-Token": tok} if tok else {})})
+        with urllib.request.urlopen(req, timeout=90) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+
+    try:
+        for sec in get("/library/sections").get("MediaContainer", {}).get("Directory", []):
+            if sec.get("type") != "movie":
+                continue
+            for it in get(f"/library/sections/{sec['key']}/all?includeGuids=1").get("MediaContainer", {}).get("Metadata", []) or []:
+                m = {"title": it.get("title") or "", "year": it.get("year"), "imdb": "", "tmdb": ""}
+                for gid in [g.get("id") or "" for g in it.get("Guid") or []] + [it.get("guid") or ""]:
+                    im = _re.search(r"(?:imdb://)(tt\d+)", gid)
+                    tm = _re.search(r"(?:tmdb://|themoviedb://)(\d+)", gid)
+                    if im and not m["imdb"]:
+                        m["imdb"] = im.group(1)
+                    if tm and not m["tmdb"]:
+                        m["tmdb"] = tm.group(1)
+                out.append(m)
+    except Exception as ex:
+        print(f"[missing movies] Plex's movie list not available ({ex}); matching by folder names only")
+    return out
+
+
+def _movie_have():
+    """What you have, for matching: Plex's ids plus every title/year from Plex and the movie folders."""
+    mine = _library_movies()
+    idx = _have_index("movie")
+    if idx is None:
+        idx = _scan_have_index("movie")
+    return {"imdb": {m["imdb"] for m in mine if m["imdb"]}, "tmdb": {m["tmdb"] for m in mine if m["tmdb"]},
+            "idx": idx or {}, "movies": mine}
+
+
+def _film_have(f, have):
+    if f.get("imdb") and f["imdb"] in have["imdb"]:
+        return True
+    if f.get("tmdb") and f["tmdb"] in have["tmdb"]:
+        return True
+    ys = have["idx"].get(_key(f["title"]))
+    if ys is None:
+        ys = have["idx"].get(_key(_re.sub(r"\s*\(.*?\)\s*$", "", f["title"])))
+    if ys is None:
+        return False
+    y = f.get("year")
+    return not y or any(v is None or abs(v - y) <= 1 for v in ys)
+
+
+def _film_rows(films, have, today):
+    out = []
+    for f in films:
+        st = "have" if _film_have(f, have) else ("soon" if f["date"] and f["date"] > today else "missing")
+        out.append({"qid": f["qid"], "title": f["title"], "year": f["year"], "date": f["date"], "imdb": f["imdb"],
+                    "ord": f.get("ord") or "", "state": st})
+    return out
+
+
+def _ord_key(f):
+    try:
+        o = float(f.get("ord") or "x")
+    except ValueError:
+        o = 9999.0
+    return (o, f.get("date") or "9999", f["title"].lower())
+
+
+def _wd_search(text, role):
+    """People, series and franchises on Wikidata matching the text, with how many films each has per role."""
+    d = _wd_fetch(WD_API + "?" + urllib.parse.urlencode({"action": "wbsearchentities", "search": text, "language": "en",
+                                                         "uselang": "en", "type": "item", "limit": 15, "format": "json"}), timeout=25)
+    cands = [{"qid": s.get("id"), "name": s.get("label") or s.get("id"), "desc": s.get("description") or ""}
+             for s in (d or {}).get("search") or [] if s.get("id")]
+    if not cands:
+        return []
+    vals = " ".join("wd:" + c["qid"] for c in cands)
+    q = f"""SELECT ?c ?k (COUNT(DISTINCT ?film) AS ?n) WHERE {{
+  VALUES ?c {{ {vals} }}
+  {{ ?film wdt:P57 ?c . BIND("director" AS ?k) }} UNION {{ ?film wdt:P161 ?c . BIND("actor" AS ?k) }}
+  UNION {{ ?film wdt:P179 ?c . BIND("series" AS ?k) }} UNION {{ ?film wdt:P179/wdt:P179 ?c . BIND("series" AS ?k) }}
+  UNION {{ ?film wdt:P8345 ?c . BIND("franchise" AS ?k) }} UNION {{ ?film wdt:P179/wdt:P8345 ?c . BIND("franchise" AS ?k) }}
+  {_WD_FILM}
+}} GROUP BY ?c ?k"""
+    counts = {}
+    for r in _sparql(q, max_age=7 * 86400):
+        counts.setdefault(_qid(r["c"]), {})[r["k"]] = int(r.get("n") or 0)
+    out = []
+    for c in cands:
+        n = counts.get(c["qid"]) or {}
+        if n.get("series") and not n.get("franchise"):
+            n["franchise"] = n["series"]  # a film series is also fine to look at as a franchise
+        if role in _FILM_ROLES and not n.get(role):
+            continue
+        if not any(n.values()):
+            continue
+        c["counts"] = n
+        out.append(c)
+    return out
+
+
+def _wd_list(qid, role):
+    q = f"""SELECT ?film ?filmLabel ?date ?imdb ?tmdb ?ord WHERE {{
+  {_wd_film_pattern(role, qid)}
+  {_WD_FILM}
+  {_FILM_SELECT}
+}}"""
+    films = _wd_films(_sparql(q))
+    films.sort(key=_ord_key if role == "series" else (lambda f: (f["date"] or "9999", f["title"].lower())))
+    return films
+
+
+def _batches(xs, n):
+    xs = list(xs)
+    return [xs[i:i + n] for i in range(0, len(xs), n)]
+
+
+def _movie_missing_check():
+    """For every movie you have: the film series it's part of and its direct sequel / prequel,
+    then which of those films you don't have yet."""
+    today = time.strftime("%Y-%m-%d")
+
+    def step(s, done=None, total=None):
+        with _MMISS_LOCK:
+            _MMISS["step"] = s
+            if done is not None:
+                _MMISS["done"] = done
+            if total is not None:
+                _MMISS["total"] = total
+
+    step("Reading your movie library")
+    have = _movie_have()
+    ids = [("P345", m["imdb"]) for m in have["movies"] if m["imdb"]] + [("P4947", m["tmdb"]) for m in have["movies"] if m["tmdb"] and not m["imdb"]]
+    groups, links, owned_q = {}, [], {}
+    chunks = _batches(ids, 120)
+    for i, chunk in enumerate(chunks):
+        step(f"Finding the series your movies belong to ({i + 1} of {len(chunks)})", i, len(chunks) * 2)
+        imdb = " ".join(f'"{v}"' for p, v in chunk if p == "P345" and _re.fullmatch(r"tt\d+", v))
+        tmdb = " ".join(f'"{v}"' for p, v in chunk if p == "P4947" and _re.fullmatch(r"\d+", v))
+        q = f"""SELECT DISTINCT ?mine ?mineLabel ?rel ?grp ?grpLabel WHERE {{
+  {{ VALUES ?imdb {{ {imdb} }} ?mine wdt:P345 ?imdb . }} UNION {{ VALUES ?tmdb {{ {tmdb} }} ?mine wdt:P4947 ?tmdb . }}
+  {{ ?mine wdt:P179 ?grp . BIND("series" AS ?rel) }} UNION {{ ?mine wdt:P155 ?grp . BIND("prequel" AS ?rel) }}
+  UNION {{ ?mine wdt:P156 ?grp . BIND("sequel" AS ?rel) }}
+  SERVICE wikibase:label {{ bd:serviceParam wikibase:language "en,mul". }}
+}}"""
+        for r in _sparql(q):
+            m, g = _qid(r["mine"]), _qid(r["grp"])
+            owned_q[m] = r.get("mineLabel") or m
+            if r["rel"] == "series":
+                groups.setdefault(g, {"qid": g, "title": r.get("grpLabel") or g})
+            else:
+                links.append({"from": m, "rel": r["rel"], "film": g})
+    # every film in those series, many series per query
+    films_by_group = {}
+    gchunks = _batches(groups, 40)
+    for i, chunk in enumerate(gchunks):
+        step(f"Reading the films in {len(groups)} series ({i + 1} of {len(gchunks)})", len(chunks) + i, len(chunks) + len(gchunks) + 1)
+        q = f"""SELECT ?grp ?film ?filmLabel ?date ?imdb ?tmdb ?ord WHERE {{
+  VALUES ?grp {{ {" ".join("wd:" + g for g in chunk)} }}
+  ?film p:P179 ?st . ?st ps:P179 ?grp . OPTIONAL {{ ?st pq:P1545 ?ord }}
+  {_WD_FILM}
+  {_FILM_SELECT}
+}}"""
+        rows = _sparql(q)
+        for g in chunk:
+            films_by_group[g] = _wd_films([r for r in rows if _qid(r["grp"]) == g])
+    # sequels / prequels that aren't in any of those series
+    in_groups = {f["qid"] for fs in films_by_group.values() for f in fs}
+    loose = sorted({l["film"] for l in links if l["film"] not in in_groups and l["film"] not in owned_q})
+    loose_films = {}
+    for chunk in _batches(loose, 150):
+        step("Looking up sequels and prequels", None, None)
+        q = f"""SELECT ?film ?filmLabel ?date ?imdb ?tmdb WHERE {{
+  VALUES ?film {{ {" ".join("wd:" + x for x in chunk)} }}
+  {_WD_FILM}
+  {_FILM_SELECT}
+}}"""
+        for f in _wd_films(_sparql(q)):
+            loose_films[f["qid"]] = f
+    cols = []
+    for g, info in groups.items():
+        rows = _film_rows(sorted(films_by_group.get(g) or [], key=_ord_key), have, today)
+        for r in rows:
+            if r["qid"] in owned_q:
+                r["state"] = "have"
+        n_have = sum(r["state"] == "have" for r in rows)
+        if len(rows) < 2 or not n_have:
+            continue
+        cols.append({"key": g, "title": info["title"], "films": rows, "have": n_have,
+                     "missing": sum(r["state"] == "missing" for r in rows), "total": len(rows)})
+    # drop a series that's the same list as a bigger one (e.g. "trilogy" vs "film series")
+    cols.sort(key=lambda c: -c["total"])
+    seen, keep = [], []
+    for c in cols:
+        s = {r["qid"] for r in c["films"]}
+        if any(s <= t for t in seen):
+            continue
+        seen.append(s)
+        keep.append(c)
+    seq = []
+    shown = set()
+    for l in links:
+        f = loose_films.get(l["film"])
+        if not f or f["qid"] in shown:
+            continue
+        r = _film_rows([f], have, today)[0]
+        if r["state"] == "have":
+            continue
+        shown.add(f["qid"])
+        seq.append({"rel": l["rel"], "of": owned_q.get(l["from"], ""), "film": r})
+    seq.sort(key=lambda s: s["of"].lower())
+    return {"at": time.time(), "collections": keep, "sequels": seq, "checked": len(ids),
+            "movies": len(have["movies"]), "unmatched": len(have["movies"]) - len(ids)}
+
+
+def _movie_missing_bg():
+    try:
+        res = _movie_missing_check()
+        _json_save(MMISS_RESULT_PATH, res)
+        with _MMISS_LOCK:
+            _MMISS["error"] = ""
+    except Exception as ex:
+        print(f"[missing movies] check failed: {ex}")
+        with _MMISS_LOCK:
+            _MMISS["error"] = str(getattr(ex, "reason", "") or ex)
+    finally:
+        with _MMISS_LOCK:
+            _MMISS.update(running=False, step="")
+
+
+@app.get("/api/mmissing")
+def api_mmissing():
+    with _MMISS_LOCK:
+        st = dict(_MMISS)
+    return jsonify(status=st, result=_json_load(MMISS_RESULT_PATH, None), hidden=_json_load(MMISS_HIDE_PATH, []))
+
+
+@app.post("/api/mmissing/run")
+def api_mmissing_run():
+    with _MMISS_LOCK:
+        if not _MMISS["running"]:
+            _MMISS.update(running=True, done=0, total=0, step="Reading your movie library", error="")
+            threading.Thread(target=_movie_missing_bg, daemon=True).start()
+    return api_mmissing()
+
+
+@app.get("/api/mmissing/search")
+def api_mmissing_search():
+    """Who / what matches the text: directors, actors, film series and franchises."""
+    text = (request.args.get("q") or "").strip()
+    role = request.args.get("role") or ""
+    if not text:
+        abort(400, "Type a name to look for.")
+    try:
+        return jsonify(results=_wd_search(text, role))
+    except urllib.error.URLError as ex:
+        abort(502, f"Couldn't reach Wikidata, where the film lists come from ({getattr(ex, 'reason', ex)}).")
+
+
+@app.get("/api/mmissing/list")
+def api_mmissing_list():
+    """Every film of one series / franchise / director / actor, and which of them you have."""
+    qid = request.args.get("qid") or ""
+    role = request.args.get("role") or ""
+    if not _re.fullmatch(r"Q\d+", qid) or role not in _FILM_ROLES:
+        abort(400, "Pick a result first.")
+    try:
+        films = _wd_list(qid, role)
+        have = _movie_have()
+    except urllib.error.URLError as ex:
+        abort(502, f"Couldn't reach Wikidata, where the film lists come from ({getattr(ex, 'reason', ex)}).")
+    rows = _film_rows(films, have, time.strftime("%Y-%m-%d"))
+    return jsonify(films=rows, have=sum(r["state"] == "have" for r in rows),
+                   missing=sum(r["state"] == "missing" for r in rows), soon=sum(r["state"] == "soon" for r in rows))
+
+
+@app.post("/api/mmissing/hide")
+def api_mmissing_hide():
+    b = request.get_json(force=True) or {}
+    k = b.get("key") or ""
+    hidden = [h for h in _json_load(MMISS_HIDE_PATH, []) if h != k]
+    if k and not b.get("unhide"):
+        hidden.append(k)
+    _json_save(MMISS_HIDE_PATH, hidden)
+    return jsonify(hidden=hidden)
+
+
 @app.post("/api/wantlist/mark")
 def api_wantlist_mark():
     """Remember "I have this" (or "I don't") for a list title the automatic check got wrong."""
@@ -3799,6 +4208,27 @@ body{margin:0;font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-h
 .mfoot a{color:var(--seed2)}.mfoot .lnk{background:none;border:0;color:var(--mut);cursor:pointer;text-decoration:underline;font-size:12px;padding:0}
 .mmore{margin:10px 0 4px;font-size:13px}.mmore summary{cursor:pointer;color:var(--mut)}.mmore .lst{color:var(--mut);font-size:12.5px;margin:6px 0 0 4px;line-height:1.6}
 .mempty{text-align:center;padding:26px 10px;color:var(--mut)}.mempty b{display:block;font-size:16px;color:var(--txt);margin-bottom:6px}
+/* missing movies */
+.missrow{display:flex;gap:8px;margin-top:8px}.missrow .missbtn{margin-top:0;flex:1}
+#fmodal .card{width:min(880px,95vw);max-height:88vh;display:flex;flex-direction:column}
+#fbody{overflow:auto;flex:1;min-height:120px;margin-top:10px;padding-right:4px}
+.frole{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.frole button{background:#1a2030;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:4px 12px;font-size:12.5px;cursor:pointer}
+.frole button.on{background:var(--plex);border-color:var(--plex);color:#0b0e14;font-weight:700}
+.fcand{display:flex;align-items:center;gap:10px;padding:9px 12px;border:1px solid var(--line);border-radius:12px;margin:0 0 8px;background:var(--panel2)}
+.fcand .nm{font-weight:700}.fcand .ds{color:var(--mut);font-size:12.5px;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fcand .rl{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.ffilm{display:grid;grid-template-columns:30px 48px 1fr auto auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid #1e2534;font-size:13px}
+.ffilm .no{color:var(--mut);font-size:11.5px;text-align:right}.ffilm .yr{color:var(--mut);font-size:12px}
+.ffilm .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.ffilm.have .tt{color:var(--mut)}
+.fst{font-size:11.5px;border-radius:8px;padding:2px 8px;white-space:nowrap}
+.fst.have{color:var(--ok);background:rgba(61,220,151,.1)}.fst.missing{color:var(--warn);background:rgba(255,159,67,.13)}.fst.soon{color:var(--seed2);background:rgba(76,201,240,.1)}
+.fhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:8px}.fhead h4{margin:0;font-size:16px}
+.fhead .mbar{width:140px}.fhead .lnk{background:none;border:0;color:var(--seed2);cursor:pointer;text-decoration:underline;font-size:12.5px;padding:0}
+.ftabs{display:flex;gap:6px;margin-bottom:6px}.ftabs button{background:#1a2030;border:1px solid var(--line);color:var(--mut);border-radius:8px;padding:3px 10px;font-size:12px;cursor:pointer}.ftabs button.on{color:var(--txt);border-color:var(--plex)}
+.fseq{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:7px 12px;border:1px solid var(--line);border-radius:12px;margin:0 0 6px;background:var(--panel2);font-size:13px}
+.fseq .of{color:var(--mut);font-size:12px}
+.fsec{font-size:12px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);margin:14px 2px 8px}
 .psnote{font-size:12px;color:var(--mut);margin:6px 2px}.psnote .new{color:var(--warn)}
 .subhint{font-size:12px;color:var(--mut);margin-top:6px;min-height:15px}.subhint .new{color:var(--warn)}.subhint .hit{color:var(--ok)}
 #show,#season{width:100%;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:14px}
@@ -4245,8 +4675,9 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
   <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div><span class="plexctl"><span class="plexpill" id="plexpill" onclick="event.stopPropagation()" title="Plex Media Server"><i class="pdot"></i><span class="plab">Checking Plex...</span><label class="psw" title="Switch Plex Media Server on or off"><input type="checkbox" id="plexsw" onchange="plexPower(this)"><span></span></label></span><span class="plexpill arpill" id="arpill" onclick="event.stopPropagation()" title="Auto-restart: starts Plex again by itself if it crashes, closes or freezes"><span class="aric">🛟</span><span class="plab">Auto-restart</span><label class="psw" title="Switch auto-restart on or off"><input type="checkbox" id="arsw" onchange="setPlexWatch(this.checked)"><span></span></label></span></span></div>
   <div class="body">
    <div class="lbl sec">Already on this PC</div>
-   <div class="psearch"><span class="psbox"><span class="psi">🔎</span><input id="psq" placeholder="Search your shows and movies..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape')psClear()"><button type="button" id="psx" class="psx" title="Clear the search" aria-label="Clear the search" onclick="psClear()">✕</button></span><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button><button type="button" class="missbtn" onclick="openMissing()" title="Compare every show you have with its full episode list">📺 Missing episodes</button></div>
+   <div class="psearch"><span class="psbox"><span class="psi">🔎</span><input id="psq" placeholder="Search your shows and movies..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape')psClear()"><button type="button" id="psx" class="psx" title="Clear the search" aria-label="Clear the search" onclick="psClear()">✕</button></span><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button></div>
    <div id="psres"></div>
+   <div class="missrow"><button type="button" class="missbtn" onclick="openMissing()" title="Compare every show you have with its full episode list">📺 Missing episodes</button><button type="button" class="missbtn" onclick="openMMiss()" title="Find the movies you're missing from a series, franchise, director or actor">🎬 Missing movies</button></div>
    <div class="psplit"></div>
    <div class="lbl sec">Send new files to</div>
    <div class="lbl">1 · Library</div><div class="libs" id="libs"></div>
@@ -4290,6 +4721,12 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  <input id="s_upd" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
  <div id="s_msg" style="margin-top:10px"></div>
  <div class="acts"><button class="btn" onclick="$('smodal').classList.remove('show')">Close</button><button class="btn go2" onclick="saveSettings()">Save</button></div>
+</div></div>
+<div class="modal" id="fmodal" onclick="if(event.target==this)closeMMiss()"><div class="card">
+ <div class="mhead"><h3>🎬 Missing movies</h3><span class="muted" id="fwhen"></span><button class="btn go2" id="frun" onclick="mmRun()">Check my collections</button><button class="btn" onclick="closeMMiss()">Close</button></div>
+ <div class="frole" id="frole"></div>
+ <div class="mpick"><input id="fq" placeholder="A series, franchise, director or actor..." autocomplete="off" onkeydown="if(event.key=='Enter')mmSearch()"><button class="btn" onclick="mmSearch()">Search</button></div>
+ <div id="fbody"></div>
 </div></div>
 <div class="modal" id="mmodal" onclick="if(event.target==this)closeMissing()"><div class="card">
  <div class="mhead"><h3>📺 Missing episodes</h3><span class="muted" id="mwhen"></span><button class="btn go2" id="mrun" onclick="missRun()">Check all TV shows</button><button class="btn" onclick="closeMissing()">Close</button></div>
@@ -4748,6 +5185,83 @@ function missRender(){
  (cant?`<details class="mmore"><summary>❔ Couldn't check (${cant})</summary><div class="lst">${miss.unmatched.length?`<div><b>Not found on TVmaze:</b> ${miss.unmatched.map(esc).join(" · ")}</div>`:""}${miss.unreadable.length?`<div><b>No episode numbers in the file names</b> (they need something like S01E05): ${miss.unreadable.map(esc).join(" · ")}</div>`:""}</div></details>`:"")+
  (hid.size?`<details class="mmore"><summary>🙈 Not listed (${miss.shows.filter(r=>hid.has(r.key)).length})</summary><div class="lst">${miss.shows.filter(r=>hid.has(r.key)).map(r=>`${esc(missName(r.title))} <button class="lnk" style="background:none;border:0;color:var(--seed2);cursor:pointer" onclick="missHide(${esc(JSON.stringify(r.key))},1)">list again</button>`).join(" · ")}</div></details>`:"")}
 let missT2=0;
+// ---- missing movies ----
+let mm=null,mmHidden=[],mmSt={},mmT=0,mmView=null;
+const MM_ROLES=[["","Any"],["series","Series"],["franchise","Franchise"],["director","Director"],["actor","Actor"]];
+const MM_ROLE_NAME={series:"film series",franchise:"franchise",director:"director",actor:"actor"};
+function mmRoleBar(){const r=localStorage.mmRole||"";$("frole").innerHTML=MM_ROLES.map(([k,n])=>`<button class="${k==r?"on":""}" onclick="localStorage.mmRole='${k}';mmRoleBar();if($('fq').value.trim())mmSearch()">${n}</button>`).join("")}
+async function openMMiss(){mmView=null;$("fmodal").classList.add("show");mmRoleBar();await mmLoad()}
+function closeMMiss(){$("fmodal").classList.remove("show");clearTimeout(mmT)}
+async function mmLoad(){clearTimeout(mmT);
+ try{const d=await api("/api/mmissing");mm=d.result;mmHidden=d.hidden||[];mmSt=d.status;mmRender();
+  if(d.status.running&&$("fmodal").classList.contains("show"))mmT=setTimeout(mmLoad,1500)}
+ catch(e){$("fbody").innerHTML=`<div class="mempty">${esc(e.message)}</div>`}}
+async function mmRun(){mmView=null;try{const d=await api("/api/mmissing/run",{method:"POST"});mmSt=d.status;mmRender();mmT=setTimeout(mmLoad,1200)}catch(e){alert(e.message)}}
+async function mmSearch(){const q=$("fq").value.trim();if(!q)return;const role=localStorage.mmRole||"";
+ mmView={loading:"Looking for “"+q+"”…"};mmRender();
+ try{const d=await api("/api/mmissing/search?"+new URLSearchParams({q,role}));mmView={q,role,cands:d.results};
+  if(d.results.length==1){const c=d.results[0],k=role||mmBestRole(c);return mmOpen(c.qid,k,c.name,c.desc)}}
+ catch(e){mmView={error:e.message}}
+ mmRender()}
+function mmBestRole(c){const n=c.counts||{};return ["series","director","actor","franchise"].sort((a,b)=>(n[b]||0)-(n[a]||0))[0]}
+async function mmOpen(qid,role,name,desc){const back=mmView&&mmView.cands?mmView:null;
+ mmView={loading:"Reading every film of "+name+"…",back};mmRender();
+ try{const d=await api("/api/mmissing/list?"+new URLSearchParams({qid,role}));mmView={list:d,qid,role,name,desc,back,tab:d.missing?"missing":"all"}}
+ catch(e){mmView={error:e.message,back}}
+ mmRender()}
+async function mmHide(k,unhide){try{const d=await api("/api/mmissing/hide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k,unhide:!!unhide})});mmHidden=d.hidden;mmRender()}catch(e){alert(e.message)}}
+function mmFind(t,y){closeMMiss();const st=colState();if(st.find)toggleCol("find");
+ const i=libForCat("movies");if(i>=0&&libs[i]!==lib)pickLib(i);
+ $("q").value=t.replace(/[:]/g," ").replace(/\s+/g," ").trim()+(y?" "+y:"");$("qcat").value="movies";doSearch();$("findpane").scrollIntoView({behavior:"smooth",block:"start"})}
+const MM_ST={have:"✓ Have",missing:"Missing",soon:"Coming soon"};
+function mmFilm(f,i,numbered){const t=esc(JSON.stringify(f.title));
+ return `<div class="ffilm ${f.state}"><span class="no">${numbered?(f.ord||i+1):""}</span><span class="yr">${f.year||"—"}</span><span class="tt" title="${esc(f.title)}${f.date?" · released "+esc(missDate(f.date)):""}">${esc(f.title)}</span><span class="fst ${f.state}">${MM_ST[f.state]}</span>${f.state=="have"?`<span></span>`:`<button class="btn sm" onclick="mmFind(${t},${f.year||0})" title="Search for this movie">🔍 Find</button>`}</div>`}
+function mmCount(have,total){const pct=total?Math.round(100*have/total):0;return `<span class="mbar" title="You have ${have} of ${total}"><i style="width:${pct}%"></i></span>`}
+function mmListView(){const v=mmView,d=v.list,tab=v.tab||"all";
+ const films=d.films.filter(f=>tab=="all"||f.state==tab||(tab=="missing"&&f.state=="soon"));
+ const tabs=[["missing",`Missing (${d.missing+d.soon})`],["have",`Have (${d.have})`],["all",`All (${d.films.length})`]];
+ return `<div class="fhead"><h4>${esc(v.name)}</h4><span class="muted" style="font-size:12.5px">${esc(MM_ROLE_NAME[v.role])}${v.desc?" · "+esc(v.desc):""}</span><span style="flex:1"></span>${v.back?`<button class="lnk" onclick="mmView=mmView.back;mmRender()">← Other matches</button>`:""}</div>
+ <div class="msum"><span class="g"><b>${d.have}</b> of ${d.films.length} in your library</span><span class="w"><b>${d.missing}</b> missing</span>${d.soon?`<span><b>${d.soon}</b> not out yet</span>`:""}</div>
+ <div class="ftabs">${tabs.map(([k,n])=>`<button class="${k==tab?"on":""}" onclick="mmView.tab='${k}';mmRender()">${n}</button>`).join("")}</div>`+
+ (films.length?films.map((f,i)=>mmFilm(f,d.films.indexOf(f),v.role=="series")).join(""):`<div class="mempty"><b>${tab=="missing"?"🎉 You have them all":"Nothing here"}</b></div>`)+
+ `<div class="muted" style="font-size:12px;margin-top:10px">Film lists come from Wikidata. Short films aren't listed.</div>`}
+function mmCandView(){const v=mmView;
+ if(!v.cands.length)return `<div class="mempty"><b>No ${v.role?MM_ROLE_NAME[v.role]:"match"} found for “${esc(v.q)}”</b>Try the full name, or a different type above.</div>`;
+ return `<div class="fsec">Which one do you mean?</div>`+v.cands.map(c=>{const n=c.counts||{};
+  const roles=(v.role?[v.role]:["series","franchise","director","actor"]).filter(k=>n[k]);
+  return `<div class="fcand"><div style="min-width:0;flex:1"><div class="nm">${esc(c.name)}</div><div class="ds">${esc(c.desc)}</div></div><div class="rl">${roles.map(k=>`<button class="btn sm" onclick="mmOpen('${c.qid}','${k}',${esc(JSON.stringify(c.name))},${esc(JSON.stringify(c.desc))})">${{series:"🎞️",franchise:"🌐",director:"🎬",actor:"🎭"}[k]} ${n[k]} film${n[k]==1?"":"s"} as ${MM_ROLE_NAME[k]}</button>`).join("")}</div></div>`}).join("")}
+function mmCard(c,open){const k=esc(JSON.stringify(c.key));
+ return `<details class="msh"${open?" open":""}><summary><span class="mt">${esc(c.title)}</span><span class="mstat">${c.have} of ${c.total}</span>${mmCount(c.have,c.total)}<span class="mcount">${c.missing?c.missing+" missing":"✓ complete"}</span></summary>
+  <div class="msb">${c.films.map((f,i)=>mmFilm(f,i,true)).join("")}<div class="mfoot"><span style="flex:1"></span><a href="https://www.wikidata.org/wiki/${esc(c.key)}" target="_blank" rel="noopener">Series on Wikidata ↗</a><button class="lnk" onclick="mmHide(${k})">Don't list this series</button></div></div></details>`}
+function mmRender(){
+ const st=mmSt||{},run=st.running;
+ $("frun").disabled=!!run;$("frun").textContent=run?"Checking…":mm?"↻ Check again":"Check my collections";
+ $("fwhen").textContent=mm&&!run&&!mmView?"Last checked "+missAgo(mm.at):"";
+ const b=$("fbody");
+ if(mmView){
+  if(mmView.loading){b.innerHTML=pixLoader(mmView.loading,"Asking Wikidata and comparing with your movies",3,true);return}
+  if(mmView.error){b.innerHTML=`<div class="mempty"><b>Couldn't get that list</b>${esc(mmView.error)}</div>`+(mmView.back?`<div style="text-align:center"><button class="btn sm" onclick="mmView=mmView.back;mmRender()">← Back</button></div>`:"");return}
+  b.innerHTML=(mmView.list?mmListView():mmCandView())+`<div class="muted" style="margin-top:12px;font-size:12.5px">Want the whole library? <button class="lnk" style="background:none;border:0;color:var(--seed2);cursor:pointer;text-decoration:underline" onclick="mmView=null;mmRender()">See my collections</button></div>`;return}
+ let prog="";
+ if(run){const pc=st.total?Math.round(100*st.done/st.total):3;
+  prog=`<div class="mprog"><i style="width:${pc}%"></i></div><div class="muted" style="font-size:12.5px;margin-bottom:10px">${esc(st.step||"Starting")}… <span style="opacity:.7">(a minute or two the first time, quicker after)</span></div>`}
+ if(st.error&&!run)prog+=`<div class="warn" style="margin-bottom:8px">The last check stopped: ${esc(st.error)}</div>`;
+ if(!mm){b.innerHTML=prog+(run?pixLoader("Reading your movies…","Finding the series and sequels of every movie you have",3,true):`<div class="mempty"><b>Which movies are you missing?</b>Search above for a series, franchise, director or actor to see every film and which ones you have.<br>Or check your whole library: for every movie you have, it finds the rest of its series and its sequels and prequels.</div>`);return}
+ const hid=new Set(mmHidden),q=(localStorage.mmQ||"").toLowerCase(),sort=localStorage.mmSort||"most";
+ const all=mm.collections.filter(c=>!hid.has(c.key)),gaps=all.filter(c=>c.missing),complete=all.filter(c=>!c.missing);
+ let list=gaps.filter(c=>!q||c.title.toLowerCase().includes(q)||c.films.some(f=>f.title.toLowerCase().includes(q)));
+ list.sort(sort=="az"?(a,b)=>a.title.localeCompare(b.title):sort=="pct"?(a,b)=>b.have/b.total-a.have/a.total||a.missing-b.missing:(a,b)=>b.missing-a.missing||a.title.localeCompare(b.title));
+ const seq=mm.sequels.filter(s=>!q||s.film.title.toLowerCase().includes(q)||s.of.toLowerCase().includes(q));
+ const total=gaps.reduce((a,c)=>a+c.missing,0);
+ b.innerHTML=prog+`<div class="msum"><span class="w"><b>${total}</b> movies missing from series</span><span class="w"><b>${gaps.length}</b> series with gaps</span><span class="w"><b>${mm.sequels.length}</b> sequels or prequels</span><span class="g"><b>${complete.length}</b> complete</span></div>
+ <div class="mctl"><input type="search" placeholder="Filter series or movies…" value="${esc(localStorage.mmQ||"")}" oninput="localStorage.mmQ=this.value;clearTimeout(mmT2);mmT2=setTimeout(mmRender,200)"><label>Sort <select onchange="localStorage.mmSort=this.value;mmRender()"><option value="most"${sort=="most"?" selected":""}>Most missing</option><option value="pct"${sort=="pct"?" selected":""}>Nearly complete first</option><option value="az"${sort=="az"?" selected":""}>A–Z</option></select></label></div>`+
+ (list.length?`<div class="fsec">🎞️ Series you've started</div>`+list.map(c=>mmCard(c,list.length<=3)).join(""):"")+
+ (seq.length?`<div class="fsec">➡️ Sequels and prequels you don't have</div>`+seq.map(s=>{const f=s.film;return `<div class="fseq"><span><b>${esc(f.title)}</b>${f.year?` <span class="muted">(${f.year})</span>`:""}<br><span class="of">${s.rel=="sequel"?"Sequel to":"Prequel to"} ${esc(s.of)}</span></span><span class="fst ${f.state}">${MM_ST[f.state]}</span><button class="btn sm" onclick="mmFind(${esc(JSON.stringify(f.title))},${f.year||0})">🔍 Find</button></div>`}).join(""):"")+
+ (!list.length&&!seq.length?`<div class="mempty"><b>${q?"Nothing matches that filter":"🎉 Nothing missing"}</b>${q?"":"Every series you've started is complete."}</div>`:"")+
+ (complete.length?`<details class="mmore"><summary>✓ Complete series (${complete.length})</summary><div class="lst">${complete.map(c=>esc(c.title)).join(" · ")}</div></details>`:"")+
+ (mm.unmatched?`<details class="mmore"><summary>❔ Couldn't check (${mm.unmatched})</summary><div class="lst">${mm.unmatched} of your ${mm.movies} movies have no IMDb or TMDB match in Plex, so their series can't be looked up. Fix the match in Plex to include them.</div></details>`:"")+
+ (hid.size?`<details class="mmore"><summary>🙈 Not listed (${mm.collections.filter(c=>hid.has(c.key)).length})</summary><div class="lst">${mm.collections.filter(c=>hid.has(c.key)).map(c=>`${esc(c.title)} <button class="lnk" style="background:none;border:0;color:var(--seed2);cursor:pointer" onclick="mmHide(${esc(JSON.stringify(c.key))},1)">list again</button>`).join(" · ")}</div></details>`:"")}
+let mmT2=0;
 let psT,psData=[],psSeq=0;
 function psClear(){const i=$("psq");i.value="";clearTimeout(psT);psSeq++;$("psres").innerHTML="";i.focus()}
 function psChanged(){clearTimeout(psT);psT=setTimeout(()=>psRun(false),220)}
