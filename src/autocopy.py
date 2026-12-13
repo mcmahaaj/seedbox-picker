@@ -1,0 +1,177 @@
+def load_auto():
+    if os.path.exists(AUTO_PATH):
+        with open(AUTO_PATH, "r", encoding="utf-8") as f:
+            return json.load(f)
+    return []
+
+
+def save_auto(items):
+    tmp = AUTO_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(items, f, indent=1)
+    os.replace(tmp, AUTO_PATH)
+
+
+@app.post("/api/grab")
+def api_grab():
+    """Fetch the .torrent through Prowlarr, send it to the seedbox, and remember
+    where it should be copied once it finishes."""
+    base, key = prowlarr_cfg()
+    body = request.get_json(force=True)
+    url = body.get("url", "")
+    if not url.startswith(base + "/"):
+        abort(400, "Download link doesn't come from your Prowlarr")
+    if not CFG["seedbox"]["watch_dir"] and not (CFG.get("rutorrent") or {}).get("url"):
+        abort(400, "Set up a torrent app or a watch folder first (⚙ Settings, or redo setup).")
+    library = body.get("library")
+    dest = resolve_dest(library, body.get("folder"), body.get("subfolder"))
+    try:
+        data, _ = prowlarr_get(url, key)
+    except Exception as ex:
+        abort(502, f"Couldn't fetch the .torrent through Prowlarr: {ex}")
+    if not looks_like_torrent(data):
+        abort(502, "Prowlarr didn't return a .torrent file (magnet-only results aren't supported).")
+    name = torrent_name(data) or body.get("title") or "download"
+    try:
+        ok, msg = send_torrent(safe_local_name(name)[:150] + ".torrent", data, library)
+    except Exception as ex:
+        abort(502, f"Couldn't add the torrent through {client_name()} ({ex}). Nothing was sent.")
+    if not ok:
+        abort(409, msg)
+    with AUTO_LOCK:
+        items = load_auto()
+        items.append({"id": uuid.uuid4().hex[:8], "name": name, "title": body.get("title", name),
+                      "library": library, "folder": body.get("folder"), "dest": dest, "status": "downloading",
+                      "added": time.time(), "job": None, "note": ""})
+        save_auto(items)
+    print(f"Grabbed: {name} -> auto-copy to {dest} when finished")
+    return jsonify(ok=True, name=name, dest=dest)
+
+
+@app.get("/api/auto")
+def api_auto():
+    with AUTO_LOCK:
+        items = load_auto()
+    torrents, _ = rutorrent_list()
+    by_name = {t["name"]: t for t in (torrents or [])}
+    for it in items:
+        t = by_name.get(it["name"])
+        it["pct"] = t["pct"] if t else None
+        it["size"] = t["size"] if t else None
+        it["down_rate"] = t["down_rate"] if t else 0
+        job = JOBS.get(it.get("job") or "")
+        if job:
+            it["copy_pct"] = round(100.0 * job["bytes_done"] / job["bytes_total"], 1) if job["bytes_total"] else 0
+            it["copy_current"] = job["current"]
+    cutoff = time.time() - 7 * 86400
+    return jsonify(items=[i for i in items if i["status"] in ("downloading", "copying") or i["added"] > cutoff][::-1])
+
+
+@app.post("/api/auto/cancel")
+def api_auto_cancel():
+    """Stop waiting to auto-copy (doesn't touch the seedbox or the torrent)."""
+    aid = (request.get_json(force=True) or {}).get("id")
+    with AUTO_LOCK:
+        items = load_auto()
+        for it in items:
+            if it["id"] == aid and it["status"] == "downloading":
+                it["status"] = "cancelled"
+        save_auto(items)
+    return jsonify(ok=True)
+
+
+def find_on_seedbox(remote, name, max_depth=4):
+    """Look for a finished download by name under downloads_dir, including label
+    folders such as files/Downloads/Movies. Breadth-first, folders only."""
+    root = CFG["seedbox"]["downloads_dir"]
+    level = [root]
+    for _ in range(max_depth):
+        nxt = []
+        for d in level:
+            try:
+                entries = remote.list(d)
+            except Exception:
+                continue
+            for e in entries:
+                if e["name"] == name:
+                    return e["path"]
+                if e["dir"] and not e["name"].startswith("."):
+                    nxt.append(e["path"])
+        level = nxt[:400]
+    return None
+
+
+def auto_step(it, by_name):
+    """Move one auto-copy item forward, and always say in its note what it is waiting on."""
+    if it["status"] == "copying":
+        job = JOBS.get(it["job"])
+        if job is None or job["status"] in ("done", "error"):
+            it["status"] = "copied" if job and job["status"] == "done" else "error"
+            it["note"] = ((job.get("plex_scan") or {}).get("msg") or job["log"][-1]) if job and job["log"] \
+                else "Copy was interrupted (app restarted?)"
+        return
+    t = by_name.get(it["name"])
+    if t is None:
+        it["note"] = f"Not in {client_name()}'s list right now; will keep checking."
+        return
+    if not t["complete"]:
+        it["note"] = f"Waiting for the seedbox to finish ({human(t.get('left', 0))} left)."
+        return
+    dest_dir = it.get("folder") or it["dest"]
+    if not os.path.isdir(real_path(dest_dir)):
+        it["note"] = (f"Downloaded, but this PC can't reach {dest_dir} right now. Open that drive in File "
+                      f"Explorer (or cancel this and copy it by hand); it will start by itself.")
+        return
+    remote = connect()
+    try:
+        path = find_on_seedbox(remote, it["name"])
+    finally:
+        remote.close()
+    if not path:
+        it["misses"] = it.get("misses", 0) + 1
+        it["note"] = f"Finished, but not found on the seedbox yet (check {it['misses']}); will keep looking."
+        if it["misses"] >= 20:
+            it["status"] = "error"
+            it["note"] = f"Finished, but couldn't find {it['name']} under {CFG['seedbox']['downloads_dir']}. Copy it by hand."
+        return
+    it["seedbox_path"] = path
+    job = new_job([path], it["library"], it["dest"])
+    threading.Thread(target=run_job, args=(job,), daemon=True).start()
+    it["status"], it["job"], it["note"] = "copying", job["id"], ""
+    print(f"Auto-copy started: {it['name']} -> {it['dest']}")
+
+
+def auto_copy_loop():
+    """Every 30s: if a grabbed torrent has finished, copy just that item to its destination."""
+    while True:
+        time.sleep(AUTO_INTERVAL)
+        try:
+            with AUTO_LOCK:
+                items = load_auto()
+            waiting = [i for i in items if i["status"] in ("downloading", "copying")]
+            if not waiting or UPDATE_PENDING["version"]:
+                continue  # an update is waiting for the current copy: start new ones after the restart
+            torrents, err = rutorrent_list()
+            if torrents is None:
+                continue
+            by_name = {t["name"]: t for t in torrents}
+            changed = False
+            for it in waiting:
+                before = (it["status"], it.get("note"))
+                try:
+                    auto_step(it, by_name)
+                except Exception as ex:
+                    it["note"] = f"Will retry: {ex}"
+                    print(f"[auto-copy] {it['name']}: {ex}")
+                changed |= before != (it["status"], it.get("note"))
+            if changed:
+                with AUTO_LOCK:
+                    current = {i["id"]: i for i in load_auto()}
+                    for it in waiting:
+                        if it["id"] in current and current[it["id"]]["status"] != "cancelled":
+                            current[it["id"]] = it
+                    save_auto(list(current.values()))
+        except Exception as ex:
+            print(f"[auto-copy] {ex}")
+
+
