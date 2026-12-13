@@ -4486,6 +4486,44 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .tor .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.tor .cmeta{display:block;font-size:11px}
 .job .h{align-items:center}
 .cbtns,.rx,.rget,.wb{gap:6px}
+/* ---- Right column (Plex PC + Transfers), tidied to match the left ---- */
+.plex>.ph{flex-wrap:wrap;row-gap:10px}
+.plexctl{gap:0;padding:3px;border:1px solid var(--line);border-radius:999px;background:#0f131c;flex-wrap:nowrap;transition:border-color .2s}
+.plexctl:has(#plexpill.ok){border-color:rgba(61,220,151,.3)}.plexctl:has(#plexpill.bad){border-color:rgba(255,93,108,.45)}
+.plexctl .plexpill{border:0!important;background:none;padding:3px 6px 3px 10px;font-size:12px;gap:7px}
+.plexctl .arpill{border-left:1px solid var(--line)!important;border-radius:0 999px 999px 0}
+.plexctl .psw{width:32px;height:18px}.plexctl .psw span::after{width:12px;height:12px}.plexctl .psw input:checked+span::after{left:17px}
+.lbl.sec{margin:2px 0 8px;color:#c9d1e0;font-weight:700;letter-spacing:.8px}
+.psplit{border-top:1px solid var(--line);margin:14px -16px 12px}
+.psearch .missbtn{margin:0;width:auto;flex:none;padding:8px 12px;border-style:solid;border-color:var(--line);color:var(--mut);white-space:nowrap}
+.psearch .missbtn:hover{color:var(--plex2);border-color:var(--plex)}
+.psre{padding:7px 11px;line-height:1.2}
+@media (max-width:520px){.psearch{flex-wrap:wrap}.psearch .psbox{flex:1 1 60%}.psearch .missbtn{flex:1 1 100%}}
+.libs{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:4px}
+.lib{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-width:1px;border-color:var(--line)}
+.lib .e{font-size:20px;line-height:1}.lib .t{margin:0;font-size:13.5px;font-weight:600}
+.lib.on{border-color:var(--plex);box-shadow:inset 0 0 0 1px var(--plex)}
+.drive{border-width:1px;border-color:var(--line);margin:0 0 6px}.drive.on{box-shadow:inset 0 0 0 1px var(--plex)}
+.subhint:empty{display:none}.subhint{min-height:0}
+.dest{margin-top:10px}
+/* Transfers: file name first, status on the right, one quiet line of details */
+.job{position:relative;border:1px solid var(--line);border-left:3px solid #3a4560;padding:10px 12px 8px;margin:0 0 8px}
+.job.running{border-left-color:var(--plex)}.job.done{border-left-color:var(--ok)}.job.error{border-left-color:#ff6b6b}
+.job .h{display:flex;align-items:center;gap:10px}
+.job .h .jname{flex:1;min-width:0;margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.psbox .psi{top:50%;transform:translateY(-50%);z-index:1}
+.job .jmore{margin:2px 0 0}
+.job .jmeta{display:flex;gap:6px;align-items:baseline;font-size:12px;color:var(--mut);margin:4px 0 0;min-width:0}
+.job .jmeta .jp{font-family:Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto;direction:rtl;text-align:left}.job .jmeta>span:first-child{flex:none;white-space:nowrap}
+.job .jnow{font-size:12px;color:var(--mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job .bar{margin:8px 0 6px;height:6px}
+.job.done .bar>div{background:var(--ok)}.job.error .bar>div{background:#ff6b6b}
+.job .jerr{margin:6px 0 2px;padding:5px 8px;border-radius:8px;font-size:12px;background:#3a1f1f;color:#ffb4a8;overflow-wrap:anywhere}
+.job .jfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;font-size:12px;color:var(--mut)}
+.job .jfoot>details{margin-left:auto}.job .jfoot>details[open]{flex-basis:100%;margin-left:0}
+.job .jfoot summary{cursor:pointer;text-align:right;list-style:none;color:var(--mut)}.job .jfoot summary::-webkit-details-marker{display:none}
+.job .jfoot summary:hover{color:var(--txt)}.job .jfoot details[open] summary{margin-bottom:2px}
+.job .pscan{margin:6px 0 4px}
 
 /* Loading: Pix bobs and waves a wand while skeleton rows shimmer */
 .pixload{padding:12px 10px 6px}.pl-top{display:flex;gap:14px;align-items:center;margin-bottom:10px}
@@ -4636,9 +4674,12 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
  <section class="pane plex" data-col="plex">
   <div class="ph" onclick="toggleCol('plex')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🖥️</span><div><h2>Plex PC</h2><div class="tag">Where your files will land</div></div><span class="plexctl"><span class="plexpill" id="plexpill" onclick="event.stopPropagation()" title="Plex Media Server"><i class="pdot"></i><span class="plab">Checking Plex...</span><label class="psw" title="Switch Plex Media Server on or off"><input type="checkbox" id="plexsw" onchange="plexPower(this)"><span></span></label></span><span class="plexpill arpill" id="arpill" onclick="event.stopPropagation()" title="Auto-restart: starts Plex again by itself if it crashes, closes or freezes"><span class="aric">🛟</span><span class="plab">Auto-restart</span><label class="psw" title="Switch auto-restart on or off"><input type="checkbox" id="arsw" onchange="setPlexWatch(this.checked)"><span></span></label></span></span></div>
   <div class="body">
-   <div class="psearch"><span class="psi">🔎</span><span class="psbox"><input id="psq" placeholder="Find a show or movie you already have..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape')psClear()"><button type="button" id="psx" class="psx" title="Clear the search" aria-label="Clear the search" onclick="psClear()">✕</button></span><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button></div>
+   <div class="lbl sec">Already on this PC</div>
+   <div class="psearch"><span class="psbox"><span class="psi">🔎</span><input id="psq" placeholder="Search your shows and movies..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape')psClear()"><button type="button" id="psx" class="psx" title="Clear the search" aria-label="Clear the search" onclick="psClear()">✕</button></span><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button></div>
    <div id="psres"></div>
-   <div class="missrow"><button type="button" class="missbtn" onclick="openMissing()" title="Compare every show you have with its full episode list">📺 Find missing episodes</button><button type="button" class="missbtn" onclick="openMMiss()" title="Find the movies you're missing from a series, franchise, director or actor">🎬 Find missing movies</button></div>
+   <div class="missrow"><button type="button" class="missbtn" onclick="openMissing()" title="Compare every show you have with its full episode list">📺 Missing episodes</button><button type="button" class="missbtn" onclick="openMMiss()" title="Find the movies you're missing from a series, franchise, director or actor">🎬 Missing movies</button></div>
+   <div class="psplit"></div>
+   <div class="lbl sec">Send new files to</div>
    <div class="lbl">1 · Library</div><div class="libs" id="libs"></div>
    <div class="lbl">2 · Drive</div><div id="drives"></div>
    <div class="lbl" id="sublbl">3 · Subfolder</div>
@@ -5451,8 +5492,8 @@ async function doCopy(){
  }catch(e){alert(e.message)}finally{$("mgo").disabled=false}
 }
 function baseName(p){p=String(p||"").replace(/[\\/]+$/,"");return p.split(/[\\/]/).pop()||p}
-function jobNames(j){const n=(j.items||[]).map(baseName);if(!n.length)return"";
- const first=`<div class="jname" title="${esc(n.join("\n"))}">📄 ${esc(n[0])}</div>`;
+function jobNames(j,badge){const n=(j.items||[]).map(baseName);
+ const first=`<div class="h"><div class="jname" title="${esc(n.join("\n"))}">${n.length?esc(n[0]):esc(j.library)}</div>${badge||""}</div>`;
  if(n.length==1)return first;
  return `${first}<details class="jmore" data-m="${j.id}" ${openM.has(j.id)?"open":""} ontoggle="this.open?openM.add(this.dataset.m):openM.delete(this.dataset.m)"><summary class="muted">and ${n.length-1} more</summary><ul>${n.slice(1).map(x=>`<li>${esc(x)}</li>`).join("")}</ul></details>`}
 function plexScanLine(j){const s=j.plex_scan;if(!s)return"";
@@ -5465,15 +5506,16 @@ async function jobs(){
  hub();
  if(!d.jobs.length)return;
  $("jobs").innerHTML=d.jobs.map(j=>{const pct=j.status=="done"?100:(j.bytes_total?Math.min(100,j.bytes_done/j.bytes_total*100):0);
-  const icon={queued:"⏳",running:"🚚",done:"✅",error:"⚠️"}[j.status]||"";
-  return `<div class="job"><div class="h"><span>${icon} ${libEmoji(j.library)} <b>${esc(j.library)}</b> · ${j.items.length} item(s)</span><span class="badge ${j.status=="done"?"done":j.status=="error"?"err":j.status=="running"?"inplex":""}">${{queued:"Waiting",running:"Copying",done:"✓ Done",error:"⚠ Problem"}[j.status]||j.status}</span></div>
-  ${jobNames(j)}
-  <div class="muted" style="font-family:Consolas,monospace;margin:3px 0">→ ${esc(j.dest)}</div>
-  ${j.current&&!(j.items.length==1&&baseName(j.current)==baseName(j.items[0]))?`<div class="muted">Now: ${esc(j.current)}</div>`:""}
-  <div class="bar" style="margin:6px 0"><div style="width:${pct}%"></div></div>
-  <span class="muted">${fmt(j.bytes_done)} of ${fmt(j.bytes_total)} (${pct.toFixed(0)}%)</span>
+  const n=j.items.length,err=j.status=="error"?(j.log.filter(l=>/ERROR:/.test(l)).pop()||"").replace(/^.*?ERROR:\s*/,""):"";
+  const badge=`<span class="badge ${j.status=="done"?"done":j.status=="error"?"err":j.status=="running"?"inplex":""}">${{queued:"Waiting",running:`Copying ${pct.toFixed(0)}%`,done:"✓ Done",error:"⚠ Problem"}[j.status]||esc(j.status)}</span>`;
+  const size=j.status=="done"?`${fmt(j.bytes_total)} copied`:j.status=="queued"?"Waiting to start":`${fmt(j.bytes_done)} of ${fmt(j.bytes_total)}`;
+  return `<div class="job ${esc(j.status)}">${jobNames(j,badge)}
+  <div class="jmeta" title="${esc(j.dest)}"><span>${libEmoji(j.library)} ${esc(j.library)}${n>1?` · ${n} items`:""}</span><span>→</span><span class="jp"><bdi dir="ltr">${esc(j.dest)}</bdi></span></div>
+  ${j.status=="running"&&j.current&&!(n==1&&baseName(j.current)==baseName(j.items[0]))?`<div class="jnow" title="${esc(j.current)}">Now: ${esc(baseName(j.current))}</div>`:""}
+  <div class="bar"><div style="width:${pct}%"></div></div>
+  ${err?`<div class="jerr">⚠ ${esc(err)}</div>`:""}
   ${plexScanLine(j)}
-  <details data-j="${j.id}" ${openJ.has(j.id)?"open":""} ontoggle="this.open?openJ.add(this.dataset.j):openJ.delete(this.dataset.j)"><summary class="muted" style="cursor:pointer">Details</summary><pre>${esc(j.log.join("\n"))}</pre></details></div>`}).join("");
+  <div class="jfoot"><span>${size}</span><details data-j="${j.id}" ${openJ.has(j.id)?"open":""} ontoggle="this.open?openJ.add(this.dataset.j):openJ.delete(this.dataset.j)"><summary>${openJ.has(j.id)?"Hide log ▴":"Show log ▾"}</summary><pre>${esc(j.log.join("\n"))}</pre></details></div></div>`}).join("");
 }
 document.addEventListener("keydown",e=>{if(e.key=="Escape"){closeConfirm();$("smodal").classList.remove("show")}});
 /* The house cats watch your mouse, and trot over to wherever you click */
