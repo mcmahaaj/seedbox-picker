@@ -1,0 +1,79 @@
+/* Loading: Pix bobs and waves a wand while skeleton rows shimmer */
+.pixload{padding:12px 10px 6px}.pl-top{display:flex;gap:14px;align-items:center;margin-bottom:10px}
+.pl-pix{width:58px;height:58px;animation:pixbob 1.4s ease-in-out infinite;filter:drop-shadow(0 6px 14px rgba(124,92,255,.45))}
+.compact .pl-pix{width:40px;height:40px}
+@keyframes pixbob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-7px) rotate(4deg)}}
+.pl-msg{font-weight:700;font-size:14px;background:linear-gradient(90deg,var(--seed2),#a78bfa,var(--plex2),var(--seed2));background-size:300% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:textflow 3s linear infinite}
+.pl-sub{font-size:12px;margin-top:2px}
+.pl-dots{display:inline-flex;gap:3px;margin-left:6px;vertical-align:middle}.pl-dots i{width:5px;height:5px;border-radius:50%;background:#a78bfa;animation:pldot 1s infinite}
+.pl-dots i:nth-child(2){animation-delay:.15s}.pl-dots i:nth-child(3){animation-delay:.3s}
+@keyframes pldot{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-3px)}}
+.sk{display:grid;grid-template-columns:minmax(0,1fr) 70px 64px;gap:14px;align-items:center;padding:11px 4px;border-top:1px solid rgba(255,255,255,.04)}
+.sk span{height:12px;border-radius:7px;background:linear-gradient(90deg,#1c2334 0%,#2a3350 40%,#1c2334 80%);background-size:300% 100%;animation:skshim 1.3s ease-in-out infinite}
+.sk .sk-c{height:24px;border-radius:9px}
+@keyframes skshim{0%{background-position:100% 0}100%{background-position:0 0}}
+
+/* The Now bar only stays pinned to the top while it's collapsed, so it never covers the panels */
+#now:not(.collapsed){position:relative;top:auto}
+
+.housecats{position:relative;height:170px;margin:4px 0 22px;pointer-events:none;overflow:visible}
+.housecats .cat{position:absolute;bottom:0;filter:drop-shadow(0 8px 14px rgba(0,0,0,.35));transition:left 1s cubic-bezier(.45,.05,.3,1)}
+.housecats .c1,.housecats .c3{width:96px;z-index:2}.housecats .c2{width:124px;z-index:1}
+.housecats .c2{transition-delay:.12s}.housecats .c3{transition-delay:.24s}
+.housecats .cat.hop{animation:cathop .25s ease-in-out 4}
+.housecats .c2.hop{animation-delay:.12s}.housecats .c3.hop{animation-delay:.24s}
+@keyframes cathop{50%{transform:translateY(-9px) rotate(var(--tilt,0deg))}}
+.housecats .yarn{position:absolute;bottom:2px;width:24px;left:-40px;opacity:0;transition:left 1.2s cubic-bezier(.2,.7,.3,1),opacity .4s}
+.housecats .yarn.on{opacity:1}.housecats .yarn .spin{transform-box:fill-box;transform-origin:center;transition:transform 1.2s cubic-bezier(.2,.7,.3,1)}
+.housecats .cat.pounce{animation:pounce .7s ease-in-out}
+@keyframes pounce{0%{transform:translateY(0)}15%{transform:translateY(3px) scale(1.05,.92)}50%{transform:translateY(-34px) rotate(var(--tilt,0deg))}85%{transform:translateY(0) scale(1.06,.9)}100%{transform:none}}
+.housecats .cat.wiggle .pose{animation:wiggle .5s ease-in-out 3}
+@keyframes wiggle{0%,100%{transform:scale(1,.94)}25%{transform:translateX(-2px) scale(1,.92)}75%{transform:translateX(2px) scale(1,.92)}}
+.housecats .cat.run{animation:catbob var(--step,.5s) ease-in-out infinite}
+.housecats .cat{overflow:visible}
+.housecats .cat.side .pose{transform:scale(1.08,.86)}
+.housecats .cat.curl .pose{transform:scale(1.12,.8)}
+.housecats .cat.side .ey,.housecats .cat.side .pu,.housecats .cat.curl .ey,.housecats .cat.curl .pu{display:none}
+.housecats .cat.side .shut,.housecats .cat.curl .shut{display:inline}
+.housecats .cat.curl .zz{display:inline;animation:zzz 2.4s ease-in-out infinite}
+.housecats .cat.roll .pose{animation:roll .9s ease-in-out}
+@keyframes roll{0%{transform:none}25%{transform:scale(1.08,.86)}55%{transform:translateY(-18px) scale(.95,1.06)}80%{transform:scale(1.07,.9)}100%{transform:none}}
+.housecats .meow{position:absolute;bottom:120px;left:0;padding:4px 10px;border-radius:12px;background:#fff;color:#3a3040;font:800 12px/1.2 system-ui,sans-serif;opacity:0;transform:translateY(6px);transition:opacity .25s,transform .25s;white-space:nowrap}
+.housecats .meow::after{content:"";position:absolute;left:16px;bottom:-6px;border:6px solid transparent;border-top-color:#fff;border-bottom:0}
+.housecats .meow.on{opacity:1;transform:none}
+.housecats .pose{transform-box:fill-box;transform-origin:50% 100%;transition:transform .6s ease}
+.housecats .shut,.housecats .zz{display:none}
+.housecats .cat.blink .ey,.housecats .cat.blink .pu,.housecats .cat.sleep .ey,.housecats .cat.sleep .pu{display:none}
+.housecats .cat.blink .shut,.housecats .cat.sleep .shut{display:inline}
+.housecats .cat.sleep .pose{transform:scale(1.04,.92)}
+.housecats .cat.sleep .zz{display:inline;animation:zzz 2.4s ease-in-out infinite}
+@keyframes zzz{0%{opacity:0;transform:translate(0,4px)}30%{opacity:1}100%{opacity:0;transform:translate(6px,-10px)}}
+.housecats .cat.stretch .pose{animation:stretch 1.6s ease-in-out}
+@keyframes stretch{40%{transform:scale(1.16,.84)}70%{transform:scale(.96,1.05)}}
+.housecats .cat.groom .pose{animation:groom 1.8s ease-in-out}
+@keyframes groom{20%,60%{transform:rotate(-3deg)}40%,80%{transform:rotate(3deg)}}
+.housecats .cat.lean-r .pose{transform:rotate(3deg)}.housecats .cat.lean-l .pose{transform:rotate(-3deg)}
+.beastbar{display:flex;justify-content:center;margin:6px 0 22px}.beastbtn{background:#1a2030;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:7px 16px;font:600 13px system-ui,sans-serif;cursor:pointer;transition:.2s}.beastbtn:hover{color:var(--txt);border-color:var(--seed);transform:translateY(-1px)}
+.housecats.off{display:none}.housecats:not(.off){margin-bottom:4px}
+.housecats.off+.beastbar{margin-top:18px}
+.housecats .pz{transform-box:fill-box;transform-origin:50% 100%;opacity:0;transform:scale(.92,.55);transition:opacity .2s,transform .38s cubic-bezier(.3,1.5,.5,1)}
+.housecats .cat[data-p=lie] .lie,.housecats .cat[data-p=sit] .sit,.housecats .cat[data-p=stand] .stand,.housecats .cat[data-p=str] .str{opacity:1;transform:none}
+.housecats .fw{transform-box:fill-box;transform-origin:50% 50%;transition:transform .18s}.housecats .cat.r .fw{transform:scaleX(-1)}
+.housecats .leg{transform-box:fill-box;transform-origin:50% 0}
+.housecats .cat.run .stand .la{animation:legw var(--step,.5s) ease-in-out infinite}.housecats .cat.run .stand .lb{animation:legw var(--step,.5s) ease-in-out infinite reverse}
+.housecats .cat.wiggle .stand .la,.housecats .cat.wiggle .stand .lb{transform:scaleY(.8)}
+.housecats .stand .tail{transform-box:fill-box;transform-origin:0 100%;animation:tailw 2.4s ease-in-out infinite}
+.housecats .cat[data-p=str] .str .ey,.housecats .cat[data-p=str] .str .pu{display:none}.housecats .cat[data-p=str] .str .shut{display:inline}
+@keyframes legw{0%{transform:rotate(22deg)}50%{transform:rotate(-22deg)}100%{transform:rotate(22deg)}}
+@keyframes tailw{50%{transform:rotate(-10deg)}}
+@keyframes catbob{50%{transform:translateY(-3px) rotate(var(--tilt,0deg))}}
+body{overflow-x:clip}
+.housecats{position:fixed;left:0;right:0;bottom:46px;margin:0;z-index:20}
+.beastbar{position:fixed;left:0;right:0;bottom:10px;margin:0!important;z-index:21;pointer-events:none}.beastbtn{pointer-events:auto;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+body{padding-bottom:60px}body.catsout{padding-bottom:230px}
+.housecats .puff{fill:#f4f6ff;stroke:#b9c1d6;stroke-width:.8;opacity:0;transform-box:fill-box;transform-origin:100% 100%}
+.housecats .cat[data-p=str] .puff{animation:yawnpuff 2s ease-out .3s both}
+@keyframes yawnpuff{0%{opacity:0;transform:scale(.2)}30%{opacity:.95;transform:scale(.9)}100%{opacity:0;transform:translate(-8px,-16px) scale(1.3)}}
+.housecats .cat.tuck{opacity:0;transform:translateY(30px);transition:opacity .4s,transform .4s,left 0s!important}
+.housecats .cat{transition-property:left,opacity,transform}
+@media (prefers-reduced-motion:reduce){.housecats .cat{transition:none}.housecats .cat.hop{animation:none}.housecats .pose,.housecats .zz{animation:none!important;transition:none}}

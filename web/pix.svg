@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 250" role="img" aria-label="Pix the Plex Wizard">
+<title>Pix the Plex Wizard</title>
+<defs>
+ <linearGradient id="hat" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#4cc9f0"/><stop offset=".55" stop-color="#7c5cff"/><stop offset="1" stop-color="#5a3fd6"/></linearGradient>
+ <linearGradient id="robe" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6c4ff0"/><stop offset="1" stop-color="#3a2a9a"/></linearGradient>
+ <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#e5a00d"/><stop offset=".5" stop-color="#ffd76a"/><stop offset="1" stop-color="#e5a00d"/></linearGradient>
+ <radialGradient id="orb" cx=".4" cy=".35" r=".7"><stop offset="0" stop-color="#fff8da"/><stop offset=".45" stop-color="#ffcd57"/><stop offset="1" stop-color="#e5a00d"/></radialGradient>
+ <radialGradient id="glow"><stop offset="0" stop-color="#ffcd57" stop-opacity=".75"/><stop offset="1" stop-color="#ffcd57" stop-opacity="0"/></radialGradient>
+ <radialGradient id="face" cx=".45" cy=".4" r=".7"><stop offset="0" stop-color="#ffeedd"/><stop offset="1" stop-color="#f7cfae"/></radialGradient>
+</defs>
+<style>
+ .bob{animation:bob 3s ease-in-out infinite;transform-origin:110px 230px}
+ .eye{animation:blink 4.5s infinite;transform-origin:center;transform-box:fill-box}
+ .pulse{animation:pulse 1.8s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+ .tw1{animation:tw 2.2s ease-in-out infinite;transform-origin:center;transform-box:fill-box}
+ .tw2{animation:tw 2.2s ease-in-out .7s infinite;transform-origin:center;transform-box:fill-box}
+ .tw3{animation:tw 2.2s ease-in-out 1.4s infinite;transform-origin:center;transform-box:fill-box}
+ .tip{animation:tip 3s ease-in-out infinite;transform-origin:120px 70px}
+ @keyframes bob{50%{transform:translateY(-6px)}}
+ @keyframes blink{0%,46%,50%,100%{transform:scaleY(1)}48%{transform:scaleY(.1)}}
+ @keyframes pulse{50%{transform:scale(1.18);opacity:.8}}
+ @keyframes tw{0%,100%{transform:scale(.4);opacity:.2}50%{transform:scale(1);opacity:1}}
+ @keyframes tip{50%{transform:rotate(-4deg)}}
+ @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+</style>
+<ellipse cx="108" cy="238" rx="58" ry="8" fill="#000" opacity=".28"/>
+<g class="bob">
+ <!-- staff -->
+ <rect x="167" y="92" width="7" height="140" rx="3.5" fill="#8a5a2b"/>
+ <rect x="167" y="92" width="3" height="140" rx="1.5" fill="#a8743d"/>
+ <circle cx="170" cy="82" r="30" fill="url(#glow)" class="pulse"/>
+ <circle cx="170" cy="82" r="15" fill="url(#orb)" stroke="#fff3c4" stroke-width="1.5"/>
+ <path d="M166 75 L178 82 L166 89 Z" fill="#fff" opacity=".9"/>
+ <path d="M159 96 q11 8 22 0" stroke="url(#gold)" stroke-width="4" fill="none" stroke-linecap="round"/>
+ <!-- robe -->
+ <path d="M62 160 Q60 140 80 132 L140 132 Q160 140 158 160 L170 222 Q110 236 50 222 Z" fill="url(#robe)"/>
+ <path d="M50 222 Q110 236 170 222 L168 212 Q110 226 52 212 Z" fill="url(#gold)"/>
+ <circle cx="80" cy="190" r="2.4" fill="#ffd76a"/><circle cx="132" cy="176" r="2" fill="#bfefff"/><circle cx="118" cy="204" r="2.4" fill="#ffd76a"/><circle cx="92" cy="168" r="1.8" fill="#bfefff"/>
+ <!-- feet -->
+ <ellipse cx="88" cy="229" rx="15" ry="8" fill="#5b3a1e"/><ellipse cx="130" cy="229" rx="15" ry="8" fill="#5b3a1e"/>
+ <!-- scarf -->
+ <path d="M74 134 Q110 150 146 134 L146 146 Q110 160 74 146 Z" fill="url(#gold)"/>
+ <path d="M128 146 l10 26 l-12 -2 l-4 -22 Z" fill="#e5a00d"/>
+ <!-- arms -->
+ <path d="M144 150 Q162 156 168 168" stroke="url(#robe)" stroke-width="18" stroke-linecap="round" fill="none"/>
+ <circle cx="170" cy="166" r="9" fill="url(#face)"/>
+ <path d="M76 150 Q60 162 64 184" stroke="url(#robe)" stroke-width="18" stroke-linecap="round" fill="none"/>
+ <circle cx="65" cy="187" r="8.5" fill="url(#face)"/>
+ <!-- head -->
+ <path d="M60 98 Q58 70 80 66 L142 66 Q162 72 160 100 Q150 92 140 96 Q130 86 118 94 Q104 86 92 94 Q80 86 70 98 Z" fill="#e9e4ff"/>
+ <ellipse cx="110" cy="104" rx="46" ry="40" fill="url(#face)"/>
+ <path d="M66 92 Q74 72 92 80 Q100 70 112 80 Q124 70 134 80 Q150 74 156 92 Q146 84 136 90 Q124 82 112 90 Q100 82 88 90 Q76 84 66 92 Z" fill="#f1ecff"/>
+ <g class="eye"><ellipse cx="92" cy="108" rx="9" ry="11.5" fill="#2a1f5c"/><circle cx="95" cy="103" r="3.6" fill="#fff"/><circle cx="89" cy="112" r="1.7" fill="#9be7ff"/></g>
+ <g class="eye"><ellipse cx="128" cy="108" rx="9" ry="11.5" fill="#2a1f5c"/><circle cx="131" cy="103" r="3.6" fill="#fff"/><circle cx="125" cy="112" r="1.7" fill="#9be7ff"/></g>
+ <ellipse cx="78" cy="122" rx="8" ry="5" fill="#ff8fab" opacity=".55"/><ellipse cx="142" cy="122" rx="8" ry="5" fill="#ff8fab" opacity=".55"/>
+ <path d="M103 124 Q110 131 117 124" stroke="#6b3b3b" stroke-width="3" fill="none" stroke-linecap="round"/>
+ <!-- hat -->
+ <g class="tip">
+  <path d="M66 78 Q92 4 150 14 Q176 18 190 44 Q168 30 150 40 Q140 58 156 78 Z" fill="url(#hat)"/>
+  <circle cx="190" cy="45" r="7" fill="url(#gold)"/>
+  <path d="M102 34 l2.5 5.5 6 .6 -4.6 3.9 1.4 5.9 -5.3 -3.1 -5.3 3.1 1.4 -5.9 -4.6 -3.9 6 -.6 Z" fill="#ffd76a"/>
+  <circle cx="132" cy="28" r="2.4" fill="#e8fbff"/><circle cx="122" cy="52" r="2" fill="#e8fbff"/>
+ </g>
+ <ellipse cx="110" cy="80" rx="62" ry="13" fill="#4a35c2"/>
+ <path d="M58 76 Q110 92 162 76 L160 84 Q110 100 60 84 Z" fill="url(#gold)"/>
+ <path d="M104 80 l12 6 -12 6 Z" fill="#7c5cff"/>
+</g>
+<path class="tw1" d="M30 60 l3 8 8 3 -8 3 -3 8 -3 -8 -8 -3 8 -3 Z" fill="#ffd76a"/>
+<path class="tw2" d="M196 140 l2.2 6 6 2.2 -6 2.2 -2.2 6 -2.2 -6 -6 -2.2 6 -2.2 Z" fill="#4cc9f0"/>
+<path class="tw3" d="M28 168 l2 5 5 2 -5 2 -2 5 -2 -5 -5 -2 5 -2 Z" fill="#b9a6ff"/>
+</svg>

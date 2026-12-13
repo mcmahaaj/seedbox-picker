@@ -1,0 +1,57 @@
+/* ---- One look for every list: names wrap on the left; status pills and actions on the right ---- */
+.badge{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:700;padding:3px 9px;border-radius:999px;margin-left:0;white-space:nowrap;background:#222a3b;color:var(--mut);line-height:1.2}
+.badge.done{background:rgba(61,220,151,.15);color:var(--ok)}
+.badge.dl{background:rgba(76,201,240,.15);color:var(--seed2)}
+.badge.inplex{background:rgba(229,160,13,.18);color:#ffd27a}.badge.newep{background:rgba(46,204,113,.16);color:#7ee2a8}
+#showdd .it .eps{margin-left:auto;font-size:11.5px;color:#7ee2a8;white-space:nowrap}.hasep{color:#7ee2a8}.dupep{color:#ffb86b}
+.badge.err{background:rgba(255,107,107,.15);color:var(--warn)}
+.get,.btn.cget{background:linear-gradient(90deg,var(--plex),var(--plex2));color:#1a1203;border:0;border-radius:9px;padding:5px 14px;font-size:12.5px;font-weight:700;cursor:pointer;min-width:58px;white-space:nowrap}
+.rget .get{flex:0 0 auto;width:auto}
+.get.dim,.btn.cget.dim{opacity:.45;filter:saturate(.4)}
+.wi button.btn.sm,.btn.sm{padding:5px 12px;font-size:12.5px;border-radius:9px}
+.wi button.mk{background:transparent;border:1px solid #2c3550;color:var(--mut)}
+.wi{grid-template-columns:34px minmax(0,1fr) auto}.wi>span:nth-child(2){overflow-wrap:anywhere;line-height:1.35}
+.wi .wb{justify-content:flex-end}
+.tor{grid-template-columns:minmax(0,1fr) 110px auto;gap:12px;margin:8px 0}
+.tor .nm{white-space:normal;overflow-wrap:anywhere;line-height:1.35}.tor .cmeta{display:block;font-size:11px}
+.job .h{align-items:center}
+.cbtns,.rx,.rget,.wb{gap:6px}
+/* ---- Right column (Plex PC + Transfers), tidied to match the left ---- */
+.plex>.ph{flex-wrap:wrap;row-gap:10px}
+.plexctl{gap:0;padding:3px;border:1px solid var(--line);border-radius:999px;background:#0f131c;flex-wrap:nowrap;transition:border-color .2s}
+.plexctl:has(#plexpill.ok){border-color:rgba(61,220,151,.3)}.plexctl:has(#plexpill.bad){border-color:rgba(255,93,108,.45)}
+.plexctl .plexpill{border:0!important;background:none;padding:3px 6px 3px 10px;font-size:12px;gap:7px}
+.plexctl .arpill{border-left:1px solid var(--line)!important;border-radius:0 999px 999px 0}
+.plexctl .psw{width:32px;height:18px}.plexctl .psw span::after{width:12px;height:12px}.plexctl .psw input:checked+span::after{left:17px}
+.lbl.sec{margin:2px 0 8px;color:#c9d1e0;font-weight:700;letter-spacing:.8px}
+.psplit{border-top:1px solid var(--line);margin:14px -16px 12px}
+.psearch .missbtn{margin:0;width:auto;flex:none;padding:8px 12px;border-style:solid;border-color:var(--line);color:var(--mut);white-space:nowrap}
+.psearch .missbtn:hover{color:var(--plex2);border-color:var(--plex)}
+.psre{padding:7px 11px;line-height:1.2}
+@media (max-width:520px){.psearch{flex-wrap:wrap}.psearch .psbox{flex:1 1 60%}.psearch .missbtn{flex:1 1 100%}}
+.libs{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin-bottom:4px}
+.lib{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-width:1px;border-color:var(--line)}
+.lib .e{font-size:20px;line-height:1}.lib .t{margin:0;font-size:13.5px;font-weight:600}
+.lib.on{border-color:var(--plex);box-shadow:inset 0 0 0 1px var(--plex)}
+.drive{border-width:1px;border-color:var(--line);margin:0 0 6px}.drive.on{box-shadow:inset 0 0 0 1px var(--plex)}
+.subhint:empty{display:none}.subhint{min-height:0}
+.dest{margin-top:10px}
+/* Transfers: file name first, status on the right, one quiet line of details */
+.job{position:relative;border:1px solid var(--line);border-left:3px solid #3a4560;padding:10px 12px 8px;margin:0 0 8px}
+.job.running{border-left-color:var(--plex)}.job.done{border-left-color:var(--ok)}.job.error{border-left-color:#ff6b6b}
+.job .h{display:flex;align-items:center;gap:10px}
+.job .h .jname{flex:1;min-width:0;margin:0;white-space:normal;overflow-wrap:anywhere;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.psbox .psi{top:50%;transform:translateY(-50%);z-index:1}
+.job .jmore{margin:2px 0 0}
+.job .jmeta{display:flex;gap:6px;align-items:baseline;font-size:12px;color:var(--mut);margin:4px 0 0;min-width:0}
+.job .jmeta .jp{font-family:Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto;direction:rtl;text-align:left}.job .jmeta>span:first-child{flex:none;white-space:nowrap}
+.job .jnow{font-size:12px;color:var(--mut);margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job .bar{margin:8px 0 6px;height:6px}
+.job.done .bar>div{background:var(--ok)}.job.error .bar>div{background:#ff6b6b}
+.job .jerr{margin:6px 0 2px;padding:5px 8px;border-radius:8px;font-size:12px;background:#3a1f1f;color:#ffb4a8;overflow-wrap:anywhere}
+.job .jfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;font-size:12px;color:var(--mut)}
+.job .jfoot>details{margin-left:auto}.job .jfoot>details[open]{flex-basis:100%;margin-left:0}
+.job .jfoot summary{cursor:pointer;text-align:right;list-style:none;color:var(--mut)}.job .jfoot summary::-webkit-details-marker{display:none}
+.job .jfoot summary:hover{color:var(--txt)}.job .jfoot details[open] summary{margin-bottom:2px}
+.job .pscan{margin:6px 0 4px}
+

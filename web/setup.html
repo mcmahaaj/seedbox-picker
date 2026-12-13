@@ -1,0 +1,274 @@
+<!doctype html><html><head><meta charset="utf-8"><title>Set up Seedbox Picker with Pix</title><link rel="icon" href="/icon.svg" type="image/svg+xml">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{--bg:#0b0e14;--panel:#131826;--panel2:#171d2c;--line:#232b3d;--txt:#e8ecf4;--mut:#8b95a9;--seed:#7c5cff;--seed2:#4cc9f0;--plex:#e5a00d;--plex2:#ffcd57;--ok:#3ddc97;--warn:#ff9f43}
+*{box-sizing:border-box}html,body{margin:0}
+body{font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);min-height:100vh;background:var(--bg);overflow-x:hidden}
+.sky{position:fixed;inset:0;z-index:-1;background:radial-gradient(1100px 600px at 0% 0%,#22184d 0%,transparent 60%),radial-gradient(900px 600px at 100% 10%,#3a2a08 0%,transparent 55%),radial-gradient(800px 500px at 50% 110%,#0b3140 0%,transparent 60%),var(--bg)}
+.sky i{position:absolute;width:3px;height:3px;border-radius:50%;background:#fff;opacity:.5;animation:tw 3s ease-in-out infinite}
+@keyframes tw{50%{opacity:.05}}
+.shell{display:grid;grid-template-columns:260px 1fr;min-height:100vh;max-width:1180px;margin:0 auto}
+.rail{padding:28px 18px;position:sticky;top:0;height:100vh}
+.brand{display:flex;gap:10px;align-items:center;font-weight:800;font-size:17px;margin-bottom:26px}
+.brand img{width:34px;height:34px}
+.brand b{background:linear-gradient(90deg,var(--seed2),var(--seed),var(--plex2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.steps{list-style:none;margin:0;padding:0;position:relative}
+.steps:before{content:"";position:absolute;left:17px;top:18px;bottom:18px;width:2px;background:#232b3d}
+.steps li{display:flex;gap:12px;align-items:center;padding:9px 0;color:var(--mut);position:relative;cursor:default;font-size:14.5px}
+.steps li .d{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#1a2030;border:2px solid #2c3550;font-size:16px;z-index:1;transition:.3s}
+.steps li.on{color:var(--txt);font-weight:700}.steps li.on .d{border-color:var(--seed);box-shadow:0 0 0 5px rgba(124,92,255,.18),0 0 24px rgba(124,92,255,.5);background:#221a48}
+.steps li.done{color:#cfd6e4;cursor:pointer}.steps li.done .d{background:var(--ok);border-color:var(--ok);color:#0b0e14}
+.steps li .s{font-size:12px;font-weight:400;color:var(--mut);display:block}
+.prog{margin-top:24px;height:6px;border-radius:9px;background:#1a2030;overflow:hidden}.prog div{height:100%;width:0;background:linear-gradient(90deg,var(--seed2),var(--seed),var(--plex2));transition:width .6s}
+.safe{margin-top:22px;font-size:12px;color:var(--mut);line-height:1.5;background:rgba(61,220,151,.06);border:1px solid rgba(61,220,151,.2);border-radius:12px;padding:10px 12px}
+main{padding:30px 34px 80px}
+.pane{display:none;animation:in .45s ease}.pane.on{display:block}
+@keyframes in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.hero{display:grid;grid-template-columns:220px 1fr;gap:26px;align-items:center;margin-bottom:12px}
+.pix{width:100%;filter:drop-shadow(0 18px 30px rgba(124,92,255,.35))}
+.pixs{display:flex;gap:14px;align-items:flex-start;margin-bottom:16px}.pixs img{width:84px;flex:0 0 auto;filter:drop-shadow(0 8px 16px rgba(124,92,255,.35));transition:transform .3s}
+.pixs.happy img{animation:hop .6s ease 2}@keyframes hop{50%{transform:translateY(-12px) rotate(-4deg)}}
+.bubble{background:var(--panel2);border:1px solid #2c3550;border-radius:18px;padding:14px 16px;position:relative;line-height:1.5;font-size:15px;flex:1}
+.bubble:before{content:"";position:absolute;left:-9px;top:22px;width:16px;height:16px;background:var(--panel2);border-left:1px solid #2c3550;border-bottom:1px solid #2c3550;transform:rotate(45deg)}
+.bubble b.g{color:var(--plex2)}.bubble b.b{color:var(--seed2)}
+h1{font-size:34px;margin:0 0 8px;line-height:1.15}h1 span{background:linear-gradient(90deg,var(--seed2),var(--seed),var(--plex2));-webkit-background-clip:text;background-clip:text;color:transparent}
+h2{font-size:24px;margin:0 0 6px}.lead{color:var(--mut);font-size:15px;line-height:1.55;margin:0 0 16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:18px 20px;margin:14px 0}
+.need{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:18px 0}
+.need div{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;font-size:13.5px;color:var(--mut);line-height:1.45}.need div b{display:block;color:var(--txt);font-size:14.5px;margin:6px 0 2px}.need .e{font-size:24px}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 5px;font-weight:600}
+input,select,textarea{width:100%;padding:11px 13px;border-radius:12px;border:1px solid #2a3348;background:#0e121b;color:var(--txt);font-size:14.5px;font-family:inherit;transition:.2s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--seed);box-shadow:0 0 0 4px rgba(124,92,255,.18)}
+textarea{min-height:84px;resize:vertical;font-size:13px}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:12px}.g3{display:grid;grid-template-columns:2fr 1fr 1fr;gap:12px}
+.chk{display:flex;gap:9px;align-items:center;font-size:14px;margin-top:12px;cursor:pointer}.chk input{width:18px;height:18px;accent-color:var(--seed)}
+button{border:0;border-radius:13px;padding:12px 20px;font-weight:700;cursor:pointer;font-size:15px;font-family:inherit;transition:transform .12s,filter .2s}
+button:hover{filter:brightness(1.08)}button:active{transform:scale(.97)}button:disabled{opacity:.55;cursor:wait}
+.go{background:linear-gradient(90deg,var(--seed),var(--seed2));color:#0b0e14;box-shadow:0 8px 24px rgba(124,92,255,.3)}
+.gold{background:linear-gradient(90deg,var(--plex),var(--plex2));color:#1a1203;box-shadow:0 8px 24px rgba(229,160,13,.3)}
+.ghost{background:#1e2536;color:var(--txt);font-weight:600}
+.link{background:none;color:var(--seed2);padding:6px 0;font-weight:600;font-size:13.5px}
+.acts{display:flex;gap:10px;align-items:center;margin-top:20px;flex-wrap:wrap}.acts .sp{flex:1}
+.res{margin-top:14px;border-radius:14px;padding:12px 14px;font-size:14.5px;line-height:1.5;display:none}
+.res.show{display:block;animation:in .3s}
+.res.ok{background:rgba(61,220,151,.09);border:1px solid rgba(61,220,151,.35)}.res.ok b{color:var(--ok)}
+.res.bad{background:rgba(255,159,67,.08);border:1px solid rgba(255,159,67,.35)}.res.bad b{color:var(--warn)}
+.res.wait{background:rgba(76,201,240,.06);border:1px solid rgba(76,201,240,.25)}
+.spin{display:inline-block;width:15px;height:15px;border:2.5px solid var(--seed2);border-right-color:transparent;border-radius:50%;animation:sp .8s linear infinite;vertical-align:-3px;margin-right:6px}
+@keyframes sp{to{transform:rotate(360deg)}}
+.tips{margin-top:12px;font-size:13.5px;color:var(--mut)}.tips summary{cursor:pointer;color:var(--seed2);font-weight:600}.tips div{margin-top:8px;line-height:1.6;background:var(--panel2);border-radius:12px;padding:10px 14px}
+.tips code{background:#0e121b;padding:1px 6px;border-radius:6px;color:var(--plex2)}
+.opts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0}
+.opt{background:var(--panel2);border:2px solid #252d40;border-radius:16px;padding:13px;cursor:pointer;transition:.2s;text-align:left;color:var(--txt);font-weight:600;font-size:14px}
+.opt small{display:block;color:var(--mut);font-weight:400;font-size:12px;margin-top:3px;line-height:1.35}
+.opt .e{font-size:22px;display:block;margin-bottom:4px}
+.opt:hover{border-color:#3b4562}.opt.on{border-color:var(--seed);background:#1d1a3a;box-shadow:0 0 22px rgba(124,92,255,.25)}
+.lib{background:var(--panel2);border:1px solid #252d40;border-radius:14px;padding:12px 14px;margin:10px 0;transition:.2s}
+.lib.off{opacity:.45}
+.lib .top{display:flex;gap:10px;align-items:center}.lib .top input[type=text]{flex:1;padding:8px 11px}
+.lib .em{font-size:22px}
+.path{display:flex;gap:8px;margin-top:7px;align-items:center;font-family:Consolas,monospace;font-size:13px}
+.path span{flex:1;background:#0e121b;border-radius:9px;padding:7px 10px;word-break:break-all}.path .st{flex:0 0 auto;background:none;padding:0;font-family:inherit}
+.x{background:none;color:var(--mut);padding:4px 8px;font-size:14px}.x:hover{color:var(--warn)}
+.found{display:inline-block;font-size:11px;font-weight:800;letter-spacing:.6px;padding:3px 8px;border-radius:99px;background:rgba(61,220,151,.15);color:var(--ok);margin-left:8px;vertical-align:3px}
+.sum{display:grid;gap:8px}.sum div{display:flex;gap:12px;align-items:center;background:var(--panel2);border-radius:12px;padding:11px 14px;font-size:14.5px}.sum .e{font-size:20px}.sum .v{color:var(--mut);margin-left:auto;text-align:right;font-size:13px}
+.addr{font-family:Consolas,monospace;font-size:17px;color:var(--plex2);background:#0e121b;padding:10px 14px;border-radius:12px;display:inline-block;margin:4px 0;user-select:all}
+.modal{position:fixed;inset:0;background:rgba(5,7,12,.8);display:none;align-items:center;justify-content:center;z-index:9}
+.modal.show{display:flex}.mcard{background:var(--panel);border:1px solid var(--line);border-radius:18px;width:min(640px,94vw);padding:20px}
+.fl{max-height:50vh;overflow:auto;border:1px solid var(--line);border-radius:12px;margin:10px 0}
+.fl div{padding:9px 13px;border-bottom:1px solid #1b2232;cursor:pointer;font-size:14px}.fl div:hover{background:#1a2030}
+.cur{font-family:Consolas,monospace;font-size:13px;color:var(--plex2);word-break:break-all}
+.confetti{position:fixed;inset:0;pointer-events:none;z-index:20}
+.confetti i{position:absolute;top:-12px;width:9px;height:14px;border-radius:2px;animation:fall 2.6s ease-in forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(720deg);opacity:.4}}
+@media (max-width:860px){.shell{grid-template-columns:1fr}.rail{position:static;height:auto;padding-bottom:0}.steps{display:flex;gap:6px;overflow:auto}.steps:before,.steps li .t,.safe{display:none}.hero{grid-template-columns:1fr}.hero .pix{max-width:200px;margin:0 auto}.need,.opts{grid-template-columns:1fr}.g2,.g3{grid-template-columns:1fr}main{padding:20px 16px 60px}}
+</style></head><body>
+<div class="sky" id="sky"></div>
+<div class="shell">
+<aside class="rail">
+ <div class="brand"><img src="/pix.svg" alt=""><b>Seedbox Picker</b></div>
+ <ol class="steps" id="steps"></ol>
+ <div class="prog"><div id="prog"></div></div>
+ <div class="safe">🔒 Passwords stay on this PC, in Windows Credential Manager. They're never written to a file or sent anywhere except your own seedbox.</div>
+</aside>
+<main>
+
+<section class="pane on" id="p0">
+ <div class="hero"><img class="pix" src="/pix.svg" alt="Pix the Plex Wizard">
+  <div><h1>Hi! I'm <span>Pix</span>,<br>your Plex wizard.</h1>
+  <p class="lead">I'll connect your seedbox to your Plex library, so you can pick a download and I'll copy it into Plex for you. It takes about three minutes, and I'll test everything as we go.</p>
+  <button class="go" onclick="go(1)">Let's go ✨</button></div></div>
+ <div class="need">
+  <div><span class="e">☁</span><b>Your seedbox login</b>The server address, username and password. They're in your seedbox provider's welcome email.</div>
+  <div><span class="e">🧲</span><b>Your torrent app (optional)</b>The web address you open to see your torrents (ruTorrent, qBittorrent, Deluge or Transmission).</div>
+  <div><span class="e">🎬</span><b>Your Plex folders</b>Where your movies and shows live. If Plex runs on this PC, I'll find them for you.</div>
+ </div>
+</section>
+
+<section class="pane" id="p1">
+ <div class="pixs" id="pix1"><img src="/pix.svg" alt=""><div class="bubble">First, your <b class="b">seedbox</b>. Paste the login part of your provider's welcome email below and I'll fill in the boxes, or type them yourself.</div></div>
+ <div class="card">
+  <label>Paste from your welcome email (optional)</label>
+  <textarea id="paste" placeholder="e.g.&#10;Hostname: yourname.seedbox.example&#10;Username: yourname&#10;Password: ••••••&#10;FTP port: 21" oninput="parsePaste()"></textarea>
+  <div class="g3"><div><label>Server address</label><input id="host" placeholder="yourname.seedbox.example" autocomplete="off"></div>
+  <div><label>Connection</label><select id="protocol"><option value="auto">Figure it out ✨</option><option value="ftps">FTPS</option><option value="sftp">SFTP</option><option value="ftp">FTP</option></select></div>
+  <div><label>Port <span style="font-weight:400">(optional)</span></label><input id="port" placeholder="auto"></div></div>
+  <div class="g2"><div><label>Username</label><input id="username" autocomplete="off"></div>
+  <div><label>Password</label><input id="password" type="password" autocomplete="new-password"></div></div>
+  <label class="chk" id="certrow" style="display:none"><input type="checkbox" id="untrusted"><span>Trust my seedbox's own security certificate (seedboxes often use one; FileZilla asks about it too)</span></label>
+  <details class="tips"><summary>Where do I find these?</summary><div>
+   • Look in the welcome email from your seedbox provider, or their control panel, for a section called <b>FTP</b>, <b>SFTP</b> or <b>file access</b>.<br>
+   • Already use FileZilla? Open <b>File → Site Manager</b> and copy the Host, Port, User and Password from there.<br>
+   • Not sure about the connection type? Leave it on <b>Figure it out</b> and I'll try FTPS, SFTP and FTP for you.</div></details>
+  <div class="res" id="r1"></div>
+ </div>
+ <div class="acts"><button class="ghost" onclick="go(0)">Back</button><span class="sp"></span><button class="go" id="b1" onclick="testSeedbox()">Connect to my seedbox</button></div>
+</section>
+
+<section class="pane" id="p2">
+ <div class="pixs" id="pix2"><img src="/pix.svg" alt=""><div class="bubble">Which <b class="b">torrent app</b> runs on your seedbox? With it, I can show download progress, send torrents straight from search, and copy them to Plex when they finish. You can skip this.</div></div>
+ <div class="opts" id="clients"></div>
+ <div class="card" id="clientform">
+  <label>Its web address (what you open in your browser to see your torrents)</label><input id="rt_url" placeholder="https://yourname.seedbox.example/rutorrent">
+  <label class="chk"><input type="checkbox" id="rt_sep" onchange="$('rtsep').style.display=this.checked?'grid':'none'"><span>It uses a different login than the seedbox</span></label>
+  <div class="g2" id="rtsep" style="display:none"><div><label>Username</label><input id="rt_user" autocomplete="off"></div><div><label>Password</label><input id="rt_password" type="password" autocomplete="new-password"></div></div>
+  <details class="tips"><summary>Advanced: where things go on the seedbox</summary><div>
+   <label style="margin-top:0">Folder for new downloads (as seen over FTP)</label><input id="seedbox_base" list="sfolders" placeholder="/files"><datalist id="sfolders"></datalist>
+   <label>Seedbox home folder (the full server path of your FTP root)</label><input id="home" placeholder="detected automatically when possible, e.g. /home/yourname">
+   <label>Watch folder (if your seedbox picks up .torrent files dropped in a folder)</label><input id="watch_dir" list="sfolders" placeholder="optional"></div></details>
+  <div class="res" id="r2"></div>
+ </div>
+ <div class="acts"><button class="ghost" onclick="go(1)">Back</button><span class="sp"></span><button class="link" onclick="skipClient()">Skip this</button><button class="go" id="b2" onclick="testClient()">Connect</button></div>
+</section>
+
+<section class="pane" id="p3">
+ <div class="pixs" id="pix3"><img src="/pix.svg" alt=""><div class="bubble" id="plexsay">Now, your <b class="g">Plex libraries</b>. I'm looking for Plex on this PC...</div></div>
+ <div id="libs"></div>
+ <div class="acts" style="margin-top:6px"><button class="ghost" onclick="addLib('')">+ Add a library</button><button class="ghost" onclick="addLib('Movies')">+ Movies</button><button class="ghost" onclick="addLib('TV Shows')">+ TV Shows</button><button class="ghost" onclick="addLib('Anime')">+ Anime</button></div>
+ <div class="res" id="r3"></div>
+ <div class="acts"><button class="ghost" onclick="go(2)">Back</button><span class="sp"></span><button class="go" onclick="checkLibs()">Looks right</button></div>
+</section>
+
+<section class="pane" id="p4">
+ <div class="pixs" id="pix4"><img src="/pix.svg" alt=""><div class="bubble">Last bit of magic: <b class="b">tracker search</b>. With <b>Prowlarr</b> (free), you can search all your trackers and see what's trending right inside Seedbox Picker. Any tracker Prowlarr supports works.</div></div>
+ <div class="opts" id="pxopts"></div>
+ <div class="card" id="pxlocal" style="display:none"><div id="pxlocalmsg"></div><div class="res" id="r4a"></div>
+  <details class="tips"><summary>Running Prowlarr on this PC</summary><div>Prowlarr only talks to the indexer websites you add to it, over HTTPS, to search them. Downloads still happen on your seedbox, not on this PC. Prefer to keep it on a different computer? Pick “On another PC” and enter its address and API key instead.</div></details></div>
+ <div class="card" id="pxremote" style="display:none">
+  <div class="g2"><div><label>Prowlarr address</label><input id="prowlarr_url" placeholder="http://192.168.1.20:9696"></div><div><label>Prowlarr API key</label><input id="prowlarr_key" type="password" autocomplete="off"></div></div>
+  <div class="tips" style="margin-top:8px">The API key is in Prowlarr → Settings → General. In Prowlarr, also set Settings → General → Bind address to <code>*</code> so this PC can reach it.</div>
+  <div class="acts" style="margin-top:10px"><button class="ghost" onclick="testRemotePx()">Test</button></div><div class="res" id="r4b"></div></div>
+ <div class="acts"><button class="ghost" onclick="go(3)">Back</button><span class="sp"></span><button class="go" onclick="go(5)">Continue</button></div>
+</section>
+
+<section class="pane" id="p5">
+ <div class="pixs" id="pix5"><img src="/pix.svg" alt=""><div class="bubble">Here's everything I set up. Click <b class="g">Finish</b> and I'll start Seedbox Picker. It will also start by itself whenever this PC turns on.</div></div>
+ <div class="sum" id="sum"></div>
+ <label class="chk"><input type="checkbox" id="auto_update" checked><span>Keep me up to date: get new versions from the Seedbox Picker project on GitHub (you click Update to install)</span></label>
+ <div class="res" id="r5"></div>
+ <div class="acts"><button class="ghost" onclick="go(4)">Back</button><span class="sp"></span><button class="gold" id="b5" onclick="finish()">✨ Finish</button></div>
+</section>
+
+<section class="pane" id="p6">
+ <div class="hero"><img class="pix" src="/pix.svg" alt="">
+  <div><h1>All set! <span>Enjoy.</span></h1>
+  <p class="lead" id="donemsg"><span class="spin"></span>Starting Seedbox Picker... (about 20 seconds)</p>
+  <div class="card"><b>Open it from anywhere at home</b>
+   <div style="margin-top:8px;color:var(--mut);font-size:14px">On this PC:</div><div class="addr">http://localhost:8765</div>
+   <div style="margin-top:8px;color:var(--mut);font-size:14px">From your phone or another computer on the same Wi-Fi:</div><div class="addr" id="lanaddr">http://this-pc:8765</div>
+   <div style="margin-top:8px;color:var(--mut);font-size:13px">Tip: on your phone, open that address and choose "Add to Home Screen" to get the app icon.</div></div>
+  <button class="go" id="openapp" style="display:none" onclick="location.href='/'">Open Seedbox Picker ➜</button></div></div>
+</section>
+
+</main></div>
+
+<div class="modal" id="pick"><div class="mcard"><b>Choose a folder on this PC</b><div class="cur" id="cur"></div><div class="fl" id="fl"></div>
+<div style="display:flex;gap:8px;justify-content:flex-end"><button class="ghost" onclick="$('pick').classList.remove('show')">Cancel</button><button class="gold" id="usebtn" onclick="useFolder()">Use this folder</button></div></div></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const STEPS=[["👋","Welcome",""],["☁","Seedbox","Your files in the cloud"],["🧲","Torrent app","Progress and one-click Get"],["🎬","Plex","Where your files go"],["🔭","Search","Your trackers, via Prowlarr"],["🚀","Finish",""]];
+let cur=0,maxDone=-1,seed=null,client={type:"none"},libs=[],det=null,pxMode="skip",pxState=null,pickFor=null,curPath="";
+for(let i=0;i<60;i++){const s=document.createElement("i");s.style.left=Math.random()*100+"%";s.style.top=Math.random()*100+"%";s.style.animationDelay=(Math.random()*3)+"s";$("sky").appendChild(s)}
+function renderSteps(){$("steps").innerHTML=STEPS.map(([e,t,s],i)=>`<li class="${i==cur?"on":""} ${i<=maxDone&&i!=cur?"done":""}" onclick="${i<=maxDone+1&&i<cur?`go(${i})`:""}"><span class="d">${i<=maxDone&&i!=cur?"✓":e}</span><span class="t">${t}${s?`<span class="s">${s}</span>`:""}</span></li>`).join("");
+ $("prog").style.width=Math.round(100*Math.max(0,maxDone+1)/(STEPS.length-1))+"%"}
+function go(n){if(n>cur)maxDone=Math.max(maxDone,cur);cur=n;document.querySelectorAll(".pane").forEach((p,i)=>p.classList.toggle("on",i==n));renderSteps();scrollTo({top:0,behavior:"smooth"});
+ if(n==2)renderClients();if(n==3)loadPlex();if(n==4)renderPx();if(n==5)renderSum();
+ const f=document.querySelector(`#p${n} input:not([type=checkbox]),#p${n} textarea`);if(f&&n==1)setTimeout(()=>$("host").value?$("password").focus():f.focus(),350)}
+function res(id,kind,html){const r=$(id);r.className="res show "+kind;r.innerHTML=html}
+function happy(n){const p=$("pix"+n);if(!p)return;p.classList.remove("happy");void p.offsetWidth;p.classList.add("happy")}
+function say(n,html){const b=document.querySelector(`#pix${n} .bubble`);if(b)b.innerHTML=html}
+function form(){const o={};for(const k of["host","protocol","port","username","password","rt_url","rt_user","rt_password","seedbox_base","home","watch_dir","prowlarr_url","prowlarr_key"])o[k]=$(k).value.trim();
+ o.password=$("password").value;o.untrusted=$("untrusted").checked;if(!$("rt_sep").checked){o.rt_user="";o.rt_password=""}
+ if(seed){o.protocol=seed.protocol;o.port=seed.port;o.downloads_dir=seed.downloads_dir}
+ o.client_type=client.type;o.libraries=libs;o.prowlarr_mode=pxMode;o.auto_update=$("auto_update").checked;return o}
+async function post(url,extra){const r=await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(Object.assign(form(),extra||{}))});
+ let d;try{d=await r.json()}catch(e){throw {msg:"Unexpected answer from the setup page. Try again."}}
+ if(!r.ok){let m=d.error||"Something went wrong";try{const j=JSON.parse(m);throw j}catch(e){if(e&&e.msg)throw e;throw {msg:m}}}return d}
+function parsePaste(){const t=$("paste").value;const g=(re)=>{const m=t.match(re);return m?m[1].trim():""};
+ const host=g(/(?:host(?:name)?|server|address|ftp server|sftp server)\s*[:=]\s*(?:s?ftps?:\/\/)?([^\s\/:,;]+)/i)||g(/s?ftps?:\/\/(?:[^@\s]+@)?([^\s\/:]+)/i);
+ const user=g(/(?:user(?:name)?|login)\s*[:=]\s*(\S+)/i)||g(/s?ftps?:\/\/([^@:\s\/]+)@/i);
+ const pw=g(/(?:password|pass|pw)\s*[:=]\s*(\S+)/i);const port=g(/port\s*[:=]?\s*(\d{2,5})/i)||g(/s?ftps?:\/\/[^\s\/]*:(\d{2,5})/i);
+ const pr=/\bsftp\b/i.test(t)&&!/\bftps\b/i.test(t)?"sftp":/\bftps\b|ftp over tls|explicit/i.test(t)?"ftps":"";
+ if(host)$("host").value=host;if(user)$("username").value=user;if(pw)$("password").value=pw;if(port)$("port").value=port;if(pr)$("protocol").value=pr}
+async function testSeedbox(){const b=$("b1");b.disabled=true;res("r1","wait",'<span class="spin"></span>Knocking on your seedbox\'s door...'+($("protocol").value=="auto"?" (trying FTPS, SFTP and FTP)":""));seed=null;
+ try{const d=await post("/api/setup/seedbox");seed=d;
+  $("sfolders").innerHTML=d.folders.map(f=>`<option value="${esc(f)}">`).join("");if(!$("seedbox_base").value)$("seedbox_base").value=d.downloads_dir;if(!$("watch_dir").value)$("watch_dir").value=d.watch_dir||"";
+  res("r1","ok",`<b>Connected over ${d.protocol.toUpperCase()} (port ${d.port}) ✓</b><br>I can see ${d.folders.length} folders. Downloads look like they're in <code>${esc(d.downloads_dir)}</code>.`+(d.protocol=="ftp"?`<br><span style="color:var(--warn)">Heads up: plain FTP isn't encrypted. If your provider offers FTPS or SFTP, pick it above for better security.</span>`:""));
+  say(1,`Your seedbox and I are friends now! ✨ Next up: your torrent app.`);happy(1);setTimeout(()=>go(2),1400)}
+ catch(e){if(e.kind=="cert")$("certrow").style.display="flex";res("r1","bad",`<b>${e.kind=="login"?"Login not accepted":e.kind=="cert"?"Almost there":"Couldn't connect"}</b><br>${esc(e.msg)}`)}
+ finally{b.disabled=false}}
+const CLIENTS=[["rutorrent","🌀","ruTorrent","Common on seedbox providers"],["qbittorrent","🔵","qBittorrent","Web UI"],["deluge","🌊","Deluge","Web UI"],["transmission","🔴","Transmission","Web interface"],["auto","✨","Not sure","Paste the address and I'll work it out"],["none","🚫","None / skip","Just copy files from the seedbox"]];
+function renderClients(){if(client.type=="none"&&!client.picked)client.type="auto";$("clients").innerHTML=CLIENTS.map(([k,e,n,s])=>`<button class="opt ${client.type==k?"on":""}" onclick="pickClient('${k}')"><span class="e">${e}</span>${n}<small>${s}</small></button>`).join("");
+ $("clientform").style.display=client.type=="none"?"none":"block";$("b2").textContent=client.type=="none"?"Continue":"Connect"}
+function pickClient(k){client={type:k,picked:true};renderClients();if(k!="none")$("rt_url").focus()}
+function skipClient(){client={type:"none",picked:true};$("rt_url").value="";go(3)}
+async function testClient(){if(client.type=="none"){go(3);return}const b=$("b2");b.disabled=true;res("r2","wait",'<span class="spin"></span>Saying hello to your torrent app...');
+ try{const d=await post("/api/setup/client");client={type:d.type,picked:true,name:d.name,count:d.count};$("rt_url").value=d.url;if(d.home&&!$("home").value)$("home").value=d.home;renderClients();
+  res("r2","ok",`<b>${esc(d.msg)}</b>`);say(2,`${esc(d.name)} is ready. I can show progress and send torrents there for you. ✨`);happy(2);setTimeout(()=>go(3),1400)}
+ catch(e){res("r2","bad",`<b>Not quite</b><br>${esc(e.msg)}`)}finally{b.disabled=false}}
+const EM=n=>{n=(n||"").toLowerCase();return n.includes("anime")?"🍥":n.includes("tv")||n.includes("show")||n.includes("series")?"📺":n.includes("music")?"🎵":n.includes("audio")||n.includes("book")?"🎧":n.includes("movie")||n.includes("film")?"🎬":"📁"};
+async function loadPlex(){if(det){renderLibs();return}
+ try{det=await (await fetch("/api/setup/detect")).json()}catch(e){det={plex:null}}
+ if(det.plex&&det.plex.length&&!libs.length){libs=det.plex.map(l=>({name:l.name,paths:l.paths,section:l.section,ok:l.ok,found:true,off:l.type=="artist"||l.ok.every(x=>!x)}));
+  say(3,`I found <b class="g">${det.plex.length} Plex ${det.plex.length==1?"library":"libraries"}</b> on this PC and their folders. ✨ Untick any you don't want me to copy into.`);happy(3)}
+ else if(!libs.length){say(3,`I couldn't find Plex on this PC, so add your libraries and pick the folders where their files live. Files are only ever <b class="g">copied into</b> these folders. Nothing is deleted or overwritten.`);addLib("Movies");addLib("TV Shows");return}
+ renderLibs()}
+function addLib(name){libs.push({name,paths:[]});renderLibs()}
+function renderLibs(){$("libs").innerHTML=libs.map((l,i)=>`<div class="lib ${l.off?"off":""}"><div class="top"><input type="checkbox" ${l.off?"":"checked"} onchange="libs[${i}].off=!this.checked;renderLibs()" title="Use this library" style="width:18px;height:18px;accent-color:var(--seed)"><span class="em">${EM(l.name)}</span>
+  <input type="text" value="${esc(l.name)}" placeholder="Library name" oninput="libs[${i}].name=this.value">${l.found?'<span class="found">FOUND IN PLEX</span>':""}<button class="x" onclick="libs.splice(${i},1);renderLibs()" title="Remove">✕</button></div>
+  ${l.paths.map((p,j)=>`<div class="path"><span>💾 ${esc(p)}</span>${l.ok&&l.ok[j]===false?'<em class="st" style="color:var(--warn)" title="This PC can\'t open it right now">⚠ not reachable</em>':""}<button class="x" onclick="libs[${i}].paths.splice(${j},1);renderLibs()">✕</button></div>`).join("")}
+  <button class="link" onclick="browse(${i})">📁 Add a folder</button></div>`).join("")}
+async function browse(i,path){pickFor=i;$("pick").classList.add("show");await nav(path||"")}
+async function nav(path){const r=await fetch("/api/setup/browse?"+new URLSearchParams({path}));const d=await r.json();if(!r.ok){alert(d.error||"Can't open that folder");return}curPath=d.path;
+ $("cur").textContent=d.path||"Pick a drive";$("usebtn").disabled=!d.path;
+ $("fl").innerHTML=(d.path?`<div onclick='nav(${esc(JSON.stringify(d.parent||""))})'>⬆ Up</div>`:"")+d.folders.map(f=>`<div onclick='nav(${esc(JSON.stringify(f))})'>📁 ${esc(f)}</div>`).join("")}
+function useFolder(){if(!curPath)return;libs[pickFor].paths.push(curPath);libs[pickFor].ok=null;$("pick").classList.remove("show");renderLibs()}
+function checkLibs(){const ok=libs.filter(l=>!l.off&&l.name.trim()&&l.paths.length);if(!ok.length){res("r3","bad","<b>Add at least one library with a folder.</b>");return}$("r3").className="res";go(4)}
+async function renderPx(){try{pxState=await (await fetch("/api/setup/prowlarr")).json()}catch(e){pxState={found:false,windows:false}}
+ const local=pxState.found?["local","⚡","Prowlarr on this PC","Found it! I'll connect it"]:["local","⚡","Install it for me","On this PC, in one click"];
+ $("pxopts").innerHTML=[local,["remote","🖥","On another PC","Enter its address and key"],["skip","⏭","Skip for now","Add it later in ⚙ Settings"]].map(([k,e,n,s])=>`<button class="opt ${pxMode==k?"on":""}" onclick="pickPx('${k}')"><span class="e">${e}</span>${n}<small>${s}</small></button>`).join("");
+ $("pxlocal").style.display=pxMode=="local"?"block":"none";$("pxremote").style.display=pxMode=="remote"?"block":"none";
+ if(pxMode=="local"){$("pxlocalmsg").innerHTML=pxState.found?`<b style="color:var(--ok)">Prowlarr is installed on this PC ✓</b> I'll connect it when you finish. No keys to copy.`:pxState.running||pxState.done?"":
+  (pxState.windows?`<b>I'll download Prowlarr from its official GitHub page and install it.</b> Windows will ask you to allow it: click <b>Yes</b>.<div class="acts" style="margin-top:10px"><button class="go" onclick="installPx()">⚡ Install Prowlarr</button></div>`:`Install Prowlarr from <b>prowlarr.com</b>, then come back to this step.`);
+  if(pxState.running||pxState.error||pxState.done)pxShow()}}
+function pickPx(k){pxMode=k;renderPx()}
+function pxShow(){const s=pxState;if(s.error)res("r4a","bad",`<b>Prowlarr didn't install</b><br>${esc(s.error)}`);else if(s.running)res("r4a","wait",`<span class="spin"></span>${esc(s.step)}`);else if(s.done){res("r4a","ok",`<b>${esc(s.step)}</b><br>After setup, open Prowlarr (<code>${esc(s.url||"http://localhost:9696")}</code>) → <b>Indexers → Add Indexer</b>, pick your trackers and sign in to them there. They'll appear in Seedbox Picker automatically.`);say(4,"Prowlarr is ready! ✨");happy(4)}}
+async function installPx(){await post("/api/setup/prowlarr");pollPx()}
+async function pollPx(){pxState=await (await fetch("/api/setup/prowlarr")).json();$("pxlocalmsg").innerHTML="";pxShow();if(pxState.running)setTimeout(pollPx,2000)}
+async function testRemotePx(){res("r4b","wait",'<span class="spin"></span>Checking Prowlarr...');try{const d=await post("/api/setup/prowlarr/test");res("r4b","ok",`<b>${esc(d.msg)}</b>`);happy(4)}catch(e){res("r4b","bad",esc(e.msg))}}
+function renderSum(){const L=libs.filter(l=>!l.off&&l.name.trim()&&l.paths.length);
+ const px=pxMode=="local"?(pxState&&(pxState.found||pxState.done)?"Prowlarr on this PC":"Prowlarr on this PC (not installed yet)"):pxMode=="remote"?esc($("prowlarr_url").value||"another PC"):"Skipped (add later in ⚙ Settings)";
+ $("sum").innerHTML=[["☁","Seedbox",seed?`${esc(seed.host)} · ${seed.protocol.toUpperCase()}`:"not connected"],["🧲","Torrent app",client.type!="none"&&client.name?`${esc(client.name)} · ${client.count} torrents`:"Skipped"],
+  ...L.map(l=>[EM(l.name),esc(l.name),l.paths.map(esc).join("<br>")]),["🔭","Search",px]].map(([e,n,v])=>`<div><span class="e">${e}</span><b>${n}</b><span class="v">${v}</span></div>`).join("")}
+async function finish(){const b=$("b5");b.disabled=true;res("r5","wait",'<span class="spin"></span>Casting the final spell...');
+ try{const d=await post("/api/setup/save");maxDone=5;go(6);confetti();if(d.lan_ip)$("lanaddr").textContent=`http://${d.lan_ip}:${d.port}`;
+  setTimeout(()=>{const t=setInterval(async()=>{try{const r=await fetch("/api/config",{cache:"no-store"});if(r.ok){clearInterval(t);$("donemsg").innerHTML="Seedbox Picker is running. ✨";$("openapp").style.display="inline-block"}}catch(e){}},2000)},4000)}
+ catch(e){res("r5","bad",`<b>Couldn't finish</b><br>${esc(e.msg)}`);b.disabled=false}}
+function confetti(){const c=document.createElement("div");c.className="confetti";const cols=["#7c5cff","#4cc9f0","#ffcd57","#e5a00d","#3ddc97","#ff8fab"];
+ for(let i=0;i<120;i++){const p=document.createElement("i");p.style.left=Math.random()*100+"%";p.style.background=cols[i%cols.length];p.style.animationDelay=Math.random()*.8+"s";p.style.animationDuration=(2+Math.random()*1.6)+"s";c.appendChild(p)}
+ document.body.appendChild(c);setTimeout(()=>c.remove(),5000)}
+document.addEventListener("keydown",e=>{if(e.key!="Enter"||e.target.tagName=="TEXTAREA")return;if(cur==1)testSeedbox();else if(cur==2)testClient();else if(cur==0)go(1)});
+renderSteps();
+</script></body></html>
