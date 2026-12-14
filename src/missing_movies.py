@@ -77,7 +77,10 @@ def _qid(uri):
     return (uri or "").rsplit("/", 1)[-1]
 
 
-_WD_FILM = "?film wdt:P31/wdt:P279* wd:Q11424 . MINUS { ?film wdt:P31 wd:Q24862 }"  # a film, but not a short film
+# a real feature film: some kind of film, not a short / TV film / documentary, and notable enough to have a few Wikipedia pages
+# (this drops fan parodies, TV specials and stubs)
+_WD_FILM = ("?film wdt:P31/wdt:P279* wd:Q11424 . ?film wikibase:sitelinks ?sl . FILTER(?sl >= 3) "
+            "MINUS { ?film wdt:P31 ?bad . VALUES ?bad { wd:Q24862 wd:Q506240 wd:Q93204 } }")
 
 
 def _wd_film_pattern(role, qid):
@@ -110,10 +113,10 @@ def _wd_films(rows):
         f["year"] = int(f["date"][:4]) if f["date"][:4].isdigit() else None
         if f["title"] == f["qid"]:  # no English name on Wikidata
             f["title"] = ""
-    return [f for f in films.values() if f["title"]]
+    return [f for f in films.values() if f["title"] and f["date"]]  # no release date: not a real release
 
 
-_FILM_SELECT = ("OPTIONAL { ?film wdt:P577 ?date } OPTIONAL { ?film wdt:P345 ?imdb } OPTIONAL { ?film wdt:P4947 ?tmdb }"
+_FILM_SELECT = ("?film wdt:P577 ?date . OPTIONAL { ?film wdt:P345 ?imdb } OPTIONAL { ?film wdt:P4947 ?tmdb }"
                 " SERVICE wikibase:label { bd:serviceParam wikibase:language \"en,mul\". }")
 
 
