@@ -114,7 +114,7 @@
  <div class="muted" style="margin-bottom:6px">Prowlarr address (we guessed your main PC's address)</div>
  <input id="s_url" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
  <div class="muted" style="margin:10px 0 6px">Prowlarr API key (Prowlarr → Settings → General → API Key) <span id="s_has"></span></div>
- <input id="s_key" type="password" placeholder="paste to set or change" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
+ <input id="s_key" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" placeholder="paste to set or change" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
  <div class="lbl">📥 Seedbox download folder per library</div>
  <div class="muted" style="margin-bottom:6px">Where Get and dropped torrents save on the seedbox (e.g. /files/Downloads/Movies). Empty = your torrent app's default.</div>
  <div id="s_dirs"></div>
@@ -124,7 +124,7 @@
  <div id="pw_log" class="muted" style="font-size:12px"></div>
  <div class="lbl">📱 Phone &amp; remote access</div>
  <div class="muted" style="margin-bottom:6px">Access PIN (6+ characters). Every device except this PC asks for it once a month. Away from home, your phone needs Tailscale and this PIN.</div>
- <input id="s_pin" type="password" autocomplete="new-password" placeholder="type to set or change" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
+ <input id="s_pin" type="text" autocomplete="off" spellcheck="false" data-lpignore="true" placeholder="type to set or change" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
  <div style="display:flex;gap:10px;align-items:center;margin-top:6px"><span id="s_pinst" class="muted"></span><button class="btn" id="s_pinclr" onclick="clearPin()" style="margin-left:auto">Remove PIN</button></div>
  <div class="lbl">✨ Automatic updates</div>
  <div class="muted" style="margin-bottom:6px">Update source (Claude will tell you what to put here)</div>
