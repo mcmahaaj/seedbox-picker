@@ -113,6 +113,10 @@ it's on the NAS's info page or your router's device list).
 
 ## Install (about 3 minutes)
 
+> **Install it on the PC that runs Plex, not on your everyday PC.** That PC is always on, the
+> copies go straight onto its drives, and Seedbox Picker can restart Plex if it crashes. Your other
+> PCs and your phone just open it in a browser, so they can be off or away.
+
 1. On the PC that runs Plex, **[download the ZIP](https://github.com/mcmahaaj/seedbox-picker/archive/refs/heads/main.zip)**.
 2. Open your Downloads folder, **right-click the ZIP → Extract All…**, and extract it somewhere permanent,
    such as `C:\SeedboxPicker` (not inside Downloads). Don't run it from inside the ZIP without extracting.
@@ -124,7 +128,7 @@ it's on the NAS's info page or your router's device list).
       Pix fills in the boxes and tests the connection.
    2. **Torrent app:** pick yours (or "Not sure") and paste its web address. You can skip this.
    3. **Plex:** if Plex runs on this PC, Pix finds your libraries and their folders by itself.
-   4. **Search:** one click installs and connects Prowlarr, or point it at a Prowlarr you already have, or skip.
+   4. **Search:** one click installs and connects Prowlarr on this same PC (recommended), or skip.
 5. That's it. Seedbox Picker now runs in the background and starts with Windows.
    Open **http://localhost:8765**, or the address the last setup screen shows on your phone.
 
@@ -140,13 +144,31 @@ it's on the NAS's info page or your router's device list).
 
 ## Use it from your phone or another computer
 
-- **At home:** open the address from the last setup screen (like `http://192.168.1.50:8765`).
-  On a phone, choose **Add to Home Screen** for the app icon. If it doesn't load, allow Python
-  through Windows Firewall on **Private networks** on the Plex PC.
-- **Away from home:** don't open ports on your router. Install **Tailscale** (free) on the
-  Plex PC and your phone, then set an **access PIN** in ⚙ Settings → Phone & remote access.
-  Open `http://<Plex PC's Tailscale name>:8765` on your phone and enter the PIN once.
-  The app refuses Tailscale devices until a PIN is set.
+**At home only:** open the address from the last setup screen (like `http://192.168.1.50:8765`).
+If it doesn't load, allow Python through Windows Firewall on **Private networks** on the Plex PC.
+
+**Anywhere (recommended), with Tailscale.** Tailscale is a free app that links your own devices
+privately. Nothing is opened to the internet: never forward a router port and never turn on
+Tailscale Funnel.
+
+1. **Set a PIN.** On the Plex PC, open Seedbox Picker → **⚙ Settings → Phone & remote access**,
+   type a PIN (6+ characters) and click **Save**. Tailscale devices are locked out until you do.
+2. **Install Tailscale on the Plex PC** from [tailscale.com/download](https://tailscale.com/download)
+   and sign in. Then right-click its tray icon → **Preferences → Run unattended** (keeps it on after a restart).
+3. **Stop it from expiring:** at [login.tailscale.com/admin/machines](https://login.tailscale.com/admin/machines),
+   click **…** next to the Plex PC → **Disable key expiry**.
+4. **Let Tailscale devices in.** On the Plex PC, right-click Start → **Terminal (Admin)** and paste:
+   ```
+   New-NetFirewallRule -DisplayName "Seedbox Picker (Tailscale)" -Direction Inbound -Protocol TCP -LocalPort 8765 -RemoteAddress 100.64.0.0/10 -Action Allow
+   ```
+   This allows only your Tailscale devices, on this one port.
+5. **Install Tailscale on your phone and other PCs**, signed in to the same account.
+6. **One bookmark for everything:** find the Plex PC's Tailscale address (starts with `100.`, shown in
+   the Tailscale app). Bookmark `http://<that address>:8765` on every device. It works at home and away.
+   On a phone, choose **Add to Home Screen**. Enter your PIN once per device.
+
+Doesn't load? Check Tailscale says Connected on both devices. A VPN app on the Plex PC
+(Surfshark, NordVPN...) can block Tailscale: turn it off there, or use its split tunneling for Tailscale.
 
 **Who can reach it:** the app only answers the Plex PC itself, your home network and your
 Tailscale devices. Anything from the public internet is refused, even if a router port is
@@ -155,10 +177,16 @@ month per device), and 5 wrong PINs lock that device out for 15 minutes.
 
 ## Search (Prowlarr)
 
-Setup can install Prowlarr for you. Afterwards, open Prowlarr (http://localhost:9696),
-go to **Indexers → Add Indexer** and add the sites you use. They show up in Seedbox Picker
-automatically. You can also do this later from **⚙ Settings → Set up Prowlarr for me**.
-Already run Prowlarr on another computer? Enter its address and API key in ⚙ Settings instead.
+Keep Prowlarr **on the Plex PC too**, so search works when your other PCs are off.
+
+1. In **⚙ Settings**, click **⚡ Set up Prowlarr for me**. It installs Prowlarr (or finds it) and connects it.
+2. Open Prowlarr at http://localhost:9696 on the Plex PC, go to **Indexers → Add Indexer**
+   and add the sites you use. They show up in Seedbox Picker by themselves.
+
+Already have Prowlarr on another PC? Move it: in that Prowlarr, **System → Backup → Backup Now**
+and download the file. Then in the new Prowlarr on the Plex PC, **System → Backup → Restore**.
+Afterwards, copy the API key from **Settings → General** into Seedbox Picker's ⚙ Settings, with the
+address `http://127.0.0.1:9696`. (The restore changes the key.)
 
 Prowlarr only talks to the sites you add to it, over HTTPS. Downloads always happen on your
 seedbox, not on your PC.
