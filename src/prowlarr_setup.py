@@ -24,9 +24,21 @@ def _prowlarr_local():
 
 
 def _prowlarr_alive(url, key):
+    """True if Prowlarr answers with this key, 401 if it answers but rejects the key, else False."""
     try:
         prowlarr_get(f"{url}/api/v1/system/status", key, timeout=5)
         return True
+    except urllib.error.HTTPError as ex:
+        return 401 if ex.code == 401 else False
+    except Exception:
+        return False
+
+
+def _prowlarr_running(port=9696):
+    """True if something answers like Prowlarr on this PC (its /ping needs no key)."""
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/ping", timeout=4) as r:
+            return b"ok" in r.read(200).lower()
     except Exception:
         return False
 
@@ -46,7 +58,12 @@ def _save_prowlarr(url, key):
 def _prowlarr_install():
     st = PROWLARR_SETUP
     try:
+        st["step"] = "Looking for Prowlarr on this PC..."
         key, port = _prowlarr_local()
+        if not key and _prowlarr_running():
+            raise RuntimeError("Prowlarr is already running on this PC, but its API key couldn't be read. "
+                               "Enter http://127.0.0.1:9696 as the Prowlarr address below, paste the key from "
+                               "Prowlarr → Settings → General → API Key, and click Save.")
         if not key:
             if not IS_WINDOWS:
                 raise RuntimeError("Automatic install only works on Windows. Install Prowlarr from prowlarr.com, then click this again.")
@@ -70,7 +87,7 @@ def _prowlarr_install():
                 raise RuntimeError("The install didn't run (was the Windows prompt declined?). "
                                    + (r.stderr or "").strip()[:200])
             st["step"] = "Starting Prowlarr for the first time..."
-            for _ in range(90):
+            for _ in range(45):
                 key, port = _prowlarr_local()
                 if key:
                     break
@@ -79,9 +96,18 @@ def _prowlarr_install():
                 raise RuntimeError("Prowlarr installed but hasn't started yet. Restart the PC, then click this again.")
         url = f"http://127.0.0.1:{port}"
         st["step"] = "Connecting to Prowlarr..."
-        for _ in range(45):
-            if _prowlarr_alive(url, key):
+        for i in range(30):
+            ok = _prowlarr_alive(url, key)
+            if ok is True:
                 break
+            if ok == 401:  # the key file may have just changed (e.g. a restored backup): read it again once
+                key2, port2 = _prowlarr_local()
+                if key2 and key2 != key:
+                    key, port, url = key2, port2, f"http://127.0.0.1:{port2}"
+                    continue
+                raise RuntimeError("Prowlarr on this PC rejected the API key in its settings file. Restart Prowlarr, "
+                                   "or paste the key from Prowlarr → Settings → General → API Key below and click Save.")
+            st["step"] = f"Connecting to Prowlarr... (waiting for it to answer, {60 - i * 2}s left)"
             time.sleep(2)
         else:
             raise RuntimeError(f"Found Prowlarr on this PC but it isn't answering at {url}. Make sure it's running, then click again.")
