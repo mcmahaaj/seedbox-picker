@@ -24,8 +24,21 @@ def api_settings_set():
     if "prowlarr_url" in body:
         raw["prowlarr"]["url"] = url
     url = raw["prowlarr"].get("url", "")
-    if body.get("prowlarr_api_key"):
-        raw["prowlarr"]["api_key"] = body["prowlarr_api_key"].strip()
+    key = (body.get("prowlarr_api_key") or "").strip()
+    if key:
+        # A browser can autofill a saved password (e.g. the access PIN) into this box. Only save a key
+        # Prowlarr accepts, so a wrong one can't silently break search.
+        if key == CFG.get("access_pin") or key == (body.get("access_pin") or "").strip():
+            abort(400, "That's your access PIN, not a Prowlarr API key. Nothing was saved.")
+        if url:
+            try:
+                prowlarr_get(f"{url}/api/v1/indexer", key, timeout=10)
+            except urllib.error.HTTPError as ex:
+                if ex.code == 401:
+                    abort(400, "Prowlarr didn't accept that API key (Prowlarr → Settings → General → API Key). Nothing was saved.")
+            except Exception:
+                pass  # Prowlarr unreachable right now: save it, the result line below says so
+        raw["prowlarr"]["api_key"] = key
     new_pin = None
     if body.get("access_pin") is not None and str(body.get("access_pin")).strip() != "":
         new_pin = str(body["access_pin"]).strip()
