@@ -52,6 +52,7 @@ async function openSettings(){$("crowdon").checked=!localStorage.crowdOff;
  const s=await api("/api/settings");$("s_url").value=s.prowlarr_url;$("s_key").value="";$("s_upd").value=s.update_source;
  let opts="";try{const f=await api("/api/seedbox_folders");opts=f.folders.map(p=>`<option value="${esc(p)}">`).join("")}catch(e){}
  $("s_dirs").innerHTML=`<datalist id="sfolders">${opts}</datalist>`+Object.entries(s.seedbox_dirs).map(([n,d])=>`<div style="display:grid;grid-template-columns:130px 1fr;gap:8px;align-items:center;margin:4px 0"><span>${libEmoji(n)} ${esc(n)}</span><input class="sdir" list="sfolders" data-n="${esc(n)}" value="${esc(d)}" placeholder="/files/..." style="padding:8px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)"></div>`).join("");
+ $("s_pin").value="";$("s_pinst").innerHTML=s.has_pin?'<span class="ok">PIN is set ✓</span> Your phone can open the app over Tailscale. Type a new one to change it.':'<span class="warn">No PIN yet.</span> Set one so your phone can open the app over Tailscale.';$("s_pinclr").style.display=s.has_pin?"":"none";
  loadPlexWatch();$("s_has").innerHTML=s.has_key?'<span class="ok">(saved ✓)</span>':"";$("s_msg").innerHTML="";$("smodal").classList.add("show");pxPoll(true);
 }
 let plexBusy=false;
@@ -76,11 +77,14 @@ function showPlexWatch(w){plexPill(w);const dot={ok:"🟢",off:"⚪",down:"🔴"
  $("pw_log").innerHTML=w.events.length?"Recent: "+w.events.slice(0,5).map(e=>`<div>${esc(new Date(e.t*1000).toLocaleString([], {month:"short",day:"numeric",hour:"numeric",minute:"2-digit"}))}: ${esc(e.msg)}</div>`).join(""):""}
 async function loadPlexWatch(){try{showPlexWatch(await api("/api/plexwatch"))}catch(e){$("pw_stat").textContent=""}}
 async function setPlexWatch(on){try{showPlexWatch(await api("/api/plexwatch",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({enabled:on})}));setTimeout(loadPlexWatch,4000)}catch(e){$("pw_stat").innerHTML=`<span class="warn">${esc(e.message)}</span>`;plexPoll()}}
+async function clearPin(){if(!confirm("Remove the PIN? Devices at home won't need it, and Tailscale (your phone away from home) will be locked out."))return;
+ try{await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({clear_pin:true})});openSettings()}catch(e){$("s_msg").innerHTML=`<span class="warn">${esc(e.message)}</span>`}}
 async function saveSettings(){
  $("s_msg").innerHTML='<span class="muted">Saving...</span>';
- try{const r=await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prowlarr_url:$("s_url").value,prowlarr_api_key:$("s_key").value,update_source:$("s_upd").value,seedbox_dirs:Object.fromEntries([...document.querySelectorAll(".sdir")].map(i=>[i.dataset.n,i.value]))})});
+ try{const r=await api("/api/settings",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({prowlarr_url:$("s_url").value,prowlarr_api_key:$("s_key").value,update_source:$("s_upd").value,access_pin:$("s_pin").value,seedbox_dirs:Object.fromEntries([...document.querySelectorAll(".sdir")].map(i=>[i.dataset.n,i.value]))})});
   $("s_msg").innerHTML=`<span class="ok">Saved.</span> ${esc(r.prowlarr||"")}`;
   const se=await api("/api/search_enabled");if(se.enabled){$("findpane").style.display="block";autos();loadBrowse()}
+  if($("s_pin").value){$("s_pin").value="";$("s_pinst").innerHTML='<span class="ok">PIN is set ✓</span> Your phone can open the app over Tailscale. Type a new one to change it.';$("s_pinclr").style.display=""}
   checkUpdate();
  }catch(e){$("s_msg").innerHTML=`<span class="warn">${esc(e.message)}</span>`}
 }

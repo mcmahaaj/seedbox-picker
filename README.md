@@ -144,7 +144,14 @@ it's on the NAS's info page or your router's device list).
   On a phone, choose **Add to Home Screen** for the app icon. If it doesn't load, allow Python
   through Windows Firewall on **Private networks** on the Plex PC.
 - **Away from home:** don't open ports on your router. Install **Tailscale** (free) on the
-  Plex PC and your phone, and use the Plex PC's Tailscale address instead.
+  Plex PC and your phone, then set an **access PIN** in ⚙ Settings → Phone & remote access.
+  Open `http://<Plex PC's Tailscale name>:8765` on your phone and enter the PIN once.
+  The app refuses Tailscale devices until a PIN is set.
+
+**Who can reach it:** the app only answers the Plex PC itself, your home network and your
+Tailscale devices. Anything from the public internet is refused, even if a router port is
+forwarded by mistake. With a PIN set, every device except the Plex PC must enter it (once a
+month per device), and 5 wrong PINs lock that device out for 15 minutes.
 
 ## Search (Prowlarr)
 
