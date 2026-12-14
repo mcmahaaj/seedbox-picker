@@ -17,3 +17,4 @@ movie_missing_result.json
 movie_missing_hidden.json
 plex_watchdog.json
 app.log
+session.key

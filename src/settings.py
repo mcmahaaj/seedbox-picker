@@ -5,8 +5,9 @@
 @app.get("/api/settings")
 def api_settings_get():
     p = CFG.get("prowlarr") or {}
-    guess = request.remote_addr if request.remote_addr not in ("127.0.0.1", "::1") else "MAIN-PC-IP"
+    guess = request.remote_addr if client_kind() == "home" else "127.0.0.1"
     return jsonify(prowlarr_url=p.get("url") or f"http://{guess}:9696", has_key=bool(p.get("api_key")),
+                   has_pin=bool(CFG.get("access_pin")), client=client_kind(),
                    update_source=CFG.get("update_source") or "",
                    seedbox_dirs={n: l.get("seedbox_dir", "") for n, l in CFG["libraries"].items()})
 
@@ -25,6 +26,15 @@ def api_settings_set():
     url = raw["prowlarr"].get("url", "")
     if body.get("prowlarr_api_key"):
         raw["prowlarr"]["api_key"] = body["prowlarr_api_key"].strip()
+    new_pin = None
+    if body.get("access_pin") is not None and str(body.get("access_pin")).strip() != "":
+        new_pin = str(body["access_pin"]).strip()
+        if len(new_pin) < 6 or len(new_pin) > 64:
+            abort(400, "The access PIN needs at least 6 characters. Nothing was saved.")
+        raw["access_pin"] = new_pin
+    elif body.get("clear_pin"):
+        new_pin = ""
+        raw["access_pin"] = ""
     if "update_source" in body:
         raw["update_source"] = (body.get("update_source") or "").strip()
     dirs = body.get("seedbox_dirs") or {}
@@ -53,6 +63,8 @@ def api_settings_set():
     os.replace(CONFIG_PATH + ".tmp", CONFIG_PATH)
     CFG["prowlarr"] = raw["prowlarr"]
     CFG["update_source"] = raw.get("update_source", "")
+    if new_pin is not None:
+        CFG["access_pin"] = new_pin
     result = {"ok": True}
     if url and raw["prowlarr"].get("api_key"):
         try:
@@ -60,6 +72,9 @@ def api_settings_set():
             result["prowlarr"] = "Connected to Prowlarr ✓"
         except Exception as ex:
             result["prowlarr"] = f"Saved, but couldn't reach Prowlarr yet: {ex}"
-    return jsonify(result)
+    resp = jsonify(result)
+    if new_pin:  # keep this device logged in with the new PIN
+        resp.set_cookie("auth", _pin_token(new_pin), httponly=True, samesite="Strict", max_age=60 * 60 * 24 * 30)
+    return resp
 
 

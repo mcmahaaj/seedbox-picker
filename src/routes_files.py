@@ -5,28 +5,137 @@
 app = Flask(__name__)
 
 
-@app.before_request
-def check_pin():
+# Who may use the app. Three locks, checked on every request:
+#  1. Network: only this PC, the home network (private addresses) and Tailscale
+#     (100.64.0.0/10, fd7a:115c:a1e0::/48). Anything from the public internet is refused,
+#     even if a router port is forwarded by mistake.
+#  2. Host name: refuses look-alike web addresses, so a web page you visit can't
+#     use your browser to reach the app ("DNS rebinding").
+#  3. PIN: once set (⚙ Settings), every device except this PC must enter it. Tailscale
+#     devices (your phone away from home) are refused until a PIN is set.
+_NET_HOME = [ipaddress.ip_network(n) for n in (
+    "127.0.0.0/8", "::1/128", "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16",
+    "169.254.0.0/16", "fe80::/10", "fc00::/7")]
+_NET_TAILSCALE = [ipaddress.ip_network(n) for n in ("100.64.0.0/10", "fd7a:115c:a1e0::/48")]
+_LOGIN_FAILS = {}            # ip -> [times of wrong PINs]
+_LOGIN_MAX_FAILS = 5         # wrong PINs allowed per 15 minutes, per device
+_SESSION_KEY_PATH = os.path.join(APP_DIR, "session.key")
+
+
+def _client_ip():
+    try:
+        ip = ipaddress.ip_address((request.remote_addr or "").split("%")[0])
+    except ValueError:
+        return None
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def client_kind():
+    """'local' (this PC), 'home', 'tailscale' or 'outside'."""
+    ip = _client_ip()
+    if ip is None:
+        return "outside"
+    if ip.is_loopback:
+        return "local"
+    if any(ip in n for n in _NET_TAILSCALE):
+        return "tailscale"
+    if any(ip in n for n in _NET_HOME):
+        return "home"
+    return "outside"
+
+
+def _host_ok():
+    host = (request.host or "").lower()
+    if host.startswith("["):                         # [::1]:8765
+        host = host[1:].split("]", 1)[0]
+    elif host.count(":") == 1:                       # name:8765
+        host = host.split(":", 1)[0]
+    if not host:
+        return True
+    try:
+        ipaddress.ip_address(host)
+        return True
+    except ValueError:
+        pass
+    if "." not in host:                              # localhost, PLEXPC, a MagicDNS short name
+        return True
+    if host.endswith((".ts.net", ".local", ".lan", ".home", ".home.arpa", ".localdomain")):
+        return True
+    return host in [h.lower() for h in CFG.get("allowed_hosts") or []]
+
+
+def _session_key():
+    try:
+        with open(_SESSION_KEY_PATH, "rb") as f:
+            k = f.read()
+        if len(k) >= 32:
+            return k
+    except OSError:
+        pass
+    k = secrets.token_bytes(32)
+    with open(_SESSION_KEY_PATH, "wb") as f:
+        f.write(k)
+    return k
+
+
+def _pin_token(pin):
+    """What the login cookie holds: proof of the PIN, never the PIN itself. Changing the PIN logs everyone out."""
+    return hmac.new(_session_key(), ("pin:" + pin).encode(), hashlib.sha256).hexdigest()
+
+
+def _logged_in():
     pin = CFG.get("access_pin")
-    if not pin:
+    tok = request.cookies.get("auth") or ""
+    if tok and hmac.compare_digest(tok, _pin_token(pin)):
+        return True
+    hdr = request.headers.get("X-Pin") or ""
+    return bool(hdr) and hmac.compare_digest(hdr, pin)
+
+
+@app.before_request
+def check_access():
+    kind = client_kind()
+    if kind == "outside":
+        abort(403, "Seedbox Picker only answers this PC, your home network and Tailscale.")
+    if not _host_ok():
+        abort(403, "Unknown web address for Seedbox Picker. Open it by IP address, PC name or Tailscale name.")
+    if kind == "local" or request.path == "/api/login":
         return
-    if request.cookies.get("pin") == pin or request.headers.get("X-Pin") == pin:
+    if not CFG.get("access_pin"):
+        if kind == "tailscale":
+            if request.path.startswith("/api/"):
+                abort(403, "Set an access PIN first: ⚙ Settings → Phone & remote access, on a PC at home.")
+            return ("<h2 style='font-family:sans-serif'>Seedbox Picker is locked</h2>"
+                    "<p style='font-family:sans-serif'>For your safety it won't open over Tailscale until you set an "
+                    "access PIN. On a PC at home, open the app, then ⚙ Settings → Phone &amp; remote access.</p>", 403)
         return
-    if request.path == "/" or request.path.startswith("/api/"):
-        if request.path == "/api/login":
-            return
-        if request.path.startswith("/api/"):
-            abort(401)
+    if _logged_in():
+        return
+    if request.path.startswith("/api/"):
+        abort(401)
 
 
 @app.post("/api/login")
 def login():
-    pin = (request.get_json(silent=True) or {}).get("pin", "")
-    if not CFG.get("access_pin") or pin == CFG["access_pin"]:
+    pin = str((request.get_json(silent=True) or {}).get("pin") or "")
+    real = CFG.get("access_pin") or ""
+    if not real:
+        return jsonify(ok=True)
+    ip = request.remote_addr or "?"
+    now = time.time()
+    fails = [t for t in _LOGIN_FAILS.get(ip, []) if now - t < 900]
+    _LOGIN_FAILS[ip] = fails
+    if len(fails) >= _LOGIN_MAX_FAILS:
+        return jsonify(ok=False, error="Too many wrong PINs. Try again in 15 minutes."), 429
+    if pin and hmac.compare_digest(pin, real):
+        _LOGIN_FAILS.pop(ip, None)
         resp = jsonify(ok=True)
-        resp.set_cookie("pin", pin, httponly=True, samesite="Strict", max_age=60 * 60 * 24 * 30)
+        resp.set_cookie("auth", _pin_token(real), httponly=True, samesite="Strict", max_age=60 * 60 * 24 * 30)
+        resp.delete_cookie("pin")  # older versions kept the PIN itself in a cookie
         return resp
-    return jsonify(ok=False), 401
+    fails.append(now)
+    time.sleep(1)
+    return jsonify(ok=False, error="Wrong PIN."), 401
 
 
 @app.get("/api/config")

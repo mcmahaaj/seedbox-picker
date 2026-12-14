@@ -122,6 +122,10 @@
  <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="pw_on" onchange="setPlexWatch(this.checked)" style="accent-color:var(--plex)"> Restart Plex Media Server by itself if it crashes, closes or freezes</label>
  <div id="pw_stat" class="muted" style="margin:6px 0 2px"></div>
  <div id="pw_log" class="muted" style="font-size:12px"></div>
+ <div class="lbl">📱 Phone &amp; remote access</div>
+ <div class="muted" style="margin-bottom:6px">Access PIN (6+ characters). Every device except this PC asks for it once a month. Away from home, your phone needs Tailscale and this PIN.</div>
+ <input id="s_pin" type="password" autocomplete="new-password" placeholder="type to set or change" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
+ <div style="display:flex;gap:10px;align-items:center;margin-top:6px"><span id="s_pinst" class="muted"></span><button class="btn" id="s_pinclr" onclick="clearPin()" style="margin-left:auto">Remove PIN</button></div>
  <div class="lbl">✨ Automatic updates</div>
  <div class="muted" style="margin-bottom:6px">Update source (Claude will tell you what to put here)</div>
  <input id="s_upd" style="width:100%;padding:9px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt)">
