@@ -91,6 +91,6 @@ async function grab(i){
  if(!confirm(`Get "${r.title}" (${fmt(r.size)})?\n\n${kind}\n\n1. Downloads on your seedbox to:\n${sb}\n2. When finished, copies automatically to the Plex PC:\n   ${lib.name} → ${where}\n\nChange the library/drive on the right, or the seedbox folder in ⚙ Settings, if that's not right.`))return;
  const b=$("get"+i);b.disabled=true;b.textContent="...";$("mid").classList.add("dl");$("hubmsg").innerHTML="<b>⬇ Sending to the seedbox...</b>";hubLabel=["Sending to","seedbox"];updateGo();
  try{const d=await api("/api/grab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:r.url,title:r.title,library:lib.name,folder,subfolder})});
-  b.textContent="✓";setTimeout(torrents,2000);autos();window.scrollTo({top:0,behavior:"smooth"});
+  b.textContent="✓";setTimeout(torrents,2000);autos();
  }catch(e){b.disabled=false;b.textContent="Get";alert(e.message)}
 }
