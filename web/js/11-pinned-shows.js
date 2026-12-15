@@ -1,22 +1,27 @@
 /* What am I missing: pinned shows (the other two sub-capsules open the missing-episodes / missing-movies dialogs) */
-let pinData=null;
+let pinData=null,pinLast="";
+/* which show / season dropdowns are open: remembered, so a refresh never snaps them shut */
+let pinOpenSt=(()=>{try{return JSON.parse(localStorage.pinOpen||"{}")}catch(e){return{}}})();
+function pinTog(id,el){pinOpenSt[id]=el.open;localStorage.pinOpen=JSON.stringify(pinOpenSt)}
+function pinIsOpen(id,dflt){return id in pinOpenSt?pinOpenSt[id]:dflt}
 function pinSeasonRow(r,x){const t=esc(JSON.stringify(r.title));const sq=(r.squares||[]).find(q=>q.s==x.s);const eps=sq?sq.eps:[];
  const L={have:"in Plex",miss:"missing",new:"NEW, not in Plex",up:"not aired yet"};
  const cells=eps.map(m=>{const tip=`E${p2(m.e)}${m.n?" “"+m.n+"”":""} · ${L[m.st]}${m.d?" · "+missDate(m.d):""}`;
   return m.st=="have"||m.st=="up"?`<span class="sq ${m.st}" title="${esc(tip)}"><i>${m.e}</i></span>`:`<button class="sq ${m.st}" title="${esc(tip+" · tap to search")}" onclick="missFind(${t},${x.s},${m.e})"><i>${m.e}</i></button>`}).join("");
  const nn=eps.filter(m=>m.st=="new").length,up=eps.filter(m=>m.st=="up").length;
- return `<details class="psn"${nn||(x.have<x.total&&x.s==Math.max(...r.seasons.map(y=>y.s)))?" open":""}><summary><b>Season ${x.s}</b><span class="of">${x.have} / ${x.total}${up?` · ${up} to air`:""}</span>${nn?`<span class="newbadge">${nn} new</span>`:""}</summary><div class="sqs">${cells}</div></details>`}
+ const sid=r.key+"|"+x.s;return `<details class="psn"${pinIsOpen(sid,nn>0)?" open":""} ontoggle="pinTog(${esc(JSON.stringify(sid))},this)"><summary><b>Season ${x.s}</b><span class="of">${x.have} / ${x.total}${up?` · ${up} to air`:""}</span>${nn?`<span class="newbadge">${nn} new</span>`:""}</summary><div class="sqs">${cells}</div></details>`}
 function pinCard(r){const t=esc(JSON.stringify(r.title)),k=esc(JSON.stringify(r.key));
  if(r.error)return `<div class="pcard"><div class="pnew warn">${esc(r.title)}: ${esc(r.error)} <button class="lnk" onclick="pinRemove(${k})">Unpin</button></div></div>`;
  const have=r.seasons.map(x=>"S"+p2(x.s)+" "+x.have+"/"+x.total).join(" · ");
  const news=r.new.map(n=>`<div class="pnew"><span>🆕 <b>S${p2(n.s)}E${p2(n.e)}</b>${n.name?" “"+esc(n.name)+"”":""} <small>aired ${esc(missDate(n.date))}</small></span><span class="pbt"><button class="btn go2 sm" onclick="missFind(${t},${n.s},${n.e})">⬇ Get it</button><button class="btn sm" title="Not now" onclick="pinDismiss(${k},${n.s},${n.e})">✕</button></span></div>`).join("");
  const nx=r.next?`Next: S${p2(r.next.s)}E${p2(r.next.e)} on ${esc(missDate(r.next.date))}`:(r.status=="Ended"?"Ended":"");
- return `<details class="msh pc"${r.new.length?" open":""}><summary><span class="mt">${esc(missName(r.title))}${r.year?` <small>(${r.year})</small>`:""}</span>${r.new.length?`<span class="newbadge">${r.new.length} new</span>`:""}<span class="mstat${r.status=="Running"?" run":""}">${r.status=="Running"?"● Airing":esc(r.status||"")}</span></summary>
-  <div class="msb">${news}<div class="sqleg"><span class="a">in Plex</span><span class="b">missing</span><span class="c">new</span><span class="d">not aired</span></div>${r.seasons.map(x=>pinSeasonRow(r,x)).join("")}
+ return `<details class="msh pc"${pinIsOpen(r.key,true)?" open":""} ontoggle="pinTog(${esc(JSON.stringify(r.key))},this)"><summary><span class="mt">${esc(missName(r.title))}${r.year?` <small>(${r.year})</small>`:""}</span>${r.new.length?`<span class="newbadge">${r.new.length} new</span>`:""}<span class="mstat${r.status=="Running"?" run":""}">${r.status=="Running"?"● Airing":esc(r.status||"")}</span></summary>
+  <div class="msb">${news}<div class="sqleg"><span class="a">in Plex</span><span class="b">missing</span><span class="c">new</span><span class="d">not aired</span></div><div class="muted" style="font-size:12px;margin:0 0 4px">Tap a red or orange square to search for that episode.</div><div class="muted" style="font-size:12px;margin:2px 0 4px">Tap a season to see each episode.</div>${(r.squares||[]).map(q=>r.seasons.find(x=>x.s==q.s)||{s:q.s,have:0,total:q.eps.length,missing:[]}).map(x=>pinSeasonRow(r,x)).join("")}
   <div class="mfoot"><span>${nx}</span><span style="flex:1"></span><button class="lnk" onclick="pinRemove(${k})">Unpin</button></div></div></details>`}
 function pinBadge(n){["pinbadge","pinbadge2"].forEach(i=>{const b=$(i);if(!b)return;b.style.display=n?"":"none";b.textContent=n+" new"})}
 async function pinsLoad(refresh){const l=$("pinlist");if(!l)return;
  try{const d=await api("/api/pins"+(refresh?"?refresh=1":""));pinData=d;pinBadge(d.new);
+  const sig=JSON.stringify(d);if(sig==pinLast&&l.children.length)return;pinLast=sig;
   $("pinsum").textContent=d.pins.length?d.pins.length+" pinned":"";
   l.innerHTML=d.pins.length?d.pins.map(pinCard).join(""):`<div class="muted">Pin a show and it will tell you when a new episode airs that you don't have yet.</div>`}
  catch(e){l.innerHTML=`<div class="warn">${esc(e.message)}</div>`}}
