@@ -1,15 +1,18 @@
 /* What am I missing: pinned shows (the other two sub-capsules open the missing-episodes / missing-movies dialogs) */
 let pinData=null;
-function pinSeasonRow(r,x){const t=esc(JSON.stringify(r.title));const nw=new Set(r.new.filter(n=>n.s==x.s).map(n=>n.e));
- const chips=x.missing.map(m=>`<button class="mep${nw.has(m.e)?" new":""}" title="${esc((m.name?"“"+m.name+"” · ":"")+"aired "+missDate(m.date))}" onclick="missFind(${t},${x.s},${m.e})">E${p2(m.e)}</button>`).join("");
- return `<div class="mse${x.have?"":" none"}"><b>S${p2(x.s)}</b><span class="of">${x.have} / ${x.total}</span><span class="chips">${chips||"✓ Complete"}</span>${x.have<x.total&&!x.have?`<button class="btn sm" onclick="missFind(${t},${x.s})">🔍 Season</button>`:""}</div>`}
+function pinSeasonRow(r,x){const t=esc(JSON.stringify(r.title));const sq=(r.squares||[]).find(q=>q.s==x.s);const eps=sq?sq.eps:[];
+ const L={have:"in Plex",miss:"missing",new:"NEW, not in Plex",up:"not aired yet"};
+ const cells=eps.map(m=>{const tip=`E${p2(m.e)}${m.n?" “"+m.n+"”":""} · ${L[m.st]}${m.d?" · "+missDate(m.d):""}`;
+  return m.st=="have"||m.st=="up"?`<span class="sq ${m.st}" title="${esc(tip)}"><i>${m.e}</i></span>`:`<button class="sq ${m.st}" title="${esc(tip+" · tap to search")}" onclick="missFind(${t},${x.s},${m.e})"><i>${m.e}</i></button>`}).join("");
+ const nn=eps.filter(m=>m.st=="new").length,up=eps.filter(m=>m.st=="up").length;
+ return `<details class="psn"${nn||(x.have<x.total&&x.s==Math.max(...r.seasons.map(y=>y.s)))?" open":""}><summary><b>Season ${x.s}</b><span class="of">${x.have} / ${x.total}${up?` · ${up} to air`:""}</span>${nn?`<span class="newbadge">${nn} new</span>`:""}</summary><div class="sqs">${cells}</div></details>`}
 function pinCard(r){const t=esc(JSON.stringify(r.title)),k=esc(JSON.stringify(r.key));
  if(r.error)return `<div class="pcard"><div class="pnew warn">${esc(r.title)}: ${esc(r.error)} <button class="lnk" onclick="pinRemove(${k})">Unpin</button></div></div>`;
  const have=r.seasons.map(x=>"S"+p2(x.s)+" "+x.have+"/"+x.total).join(" · ");
  const news=r.new.map(n=>`<div class="pnew"><span>🆕 <b>S${p2(n.s)}E${p2(n.e)}</b>${n.name?" “"+esc(n.name)+"”":""} <small>aired ${esc(missDate(n.date))}</small></span><span class="pbt"><button class="btn go2 sm" onclick="missFind(${t},${n.s},${n.e})">⬇ Get it</button><button class="btn sm" title="Not now" onclick="pinDismiss(${k},${n.s},${n.e})">✕</button></span></div>`).join("");
  const nx=r.next?`Next: S${p2(r.next.s)}E${p2(r.next.e)} on ${esc(missDate(r.next.date))}`:(r.status=="Ended"?"Ended":"");
  return `<details class="msh pc"${r.new.length?" open":""}><summary><span class="mt">${esc(missName(r.title))}${r.year?` <small>(${r.year})</small>`:""}</span>${r.new.length?`<span class="newbadge">${r.new.length} new</span>`:""}<span class="mstat${r.status=="Running"?" run":""}">${r.status=="Running"?"● Airing":esc(r.status||"")}</span></summary>
-  <div class="msb">${news}<div class="muted" style="font-size:12px;margin:2px 0 6px">You have: ${esc(have)||"none yet"}</div>${r.seasons.map(x=>pinSeasonRow(r,x)).join("")}
+  <div class="msb">${news}<div class="sqleg"><span class="a">in Plex</span><span class="b">missing</span><span class="c">new</span><span class="d">not aired</span></div>${r.seasons.map(x=>pinSeasonRow(r,x)).join("")}
   <div class="mfoot"><span>${nx}</span><span style="flex:1"></span><button class="lnk" onclick="pinRemove(${k})">Unpin</button></div></div></details>`}
 function pinBadge(n){["pinbadge","pinbadge2"].forEach(i=>{const b=$(i);if(!b)return;b.style.display=n?"":"none";b.textContent=n+" new"})}
 async function pinsLoad(refresh){const l=$("pinlist");if(!l)return;

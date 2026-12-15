@@ -21,6 +21,15 @@ def _pin_row(pin, tv, epi, today):
            for s in row["seasons"] for m in s["missing"]
            if m["date"] >= cut and f"{s['s']}x{m['e']}" not in gone]
     row["new"] = new
+    newk = {(n["s"], n["e"]) for n in new}
+    miss = {(x["s"], m["e"]) for x in row["seasons"] for m in x["missing"]}
+    sq = {}
+    for e in sorted(tv["eps"], key=lambda e: (e[0], e[1])):
+        if e[0] < 1:
+            continue
+        st = "up" if (not e[3] or e[3] > today) else "new" if (e[0], e[1]) in newk else "miss" if (e[0], e[1]) in miss else "have"
+        sq.setdefault(e[0], []).append({"e": e[1], "n": e[2], "d": e[3], "st": st})
+    row["squares"] = [{"s": s, "eps": v} for s, v in sorted(sq.items())]
     row["pinned"] = pin.get("added", "")
     return row
 
