@@ -40,7 +40,7 @@ def _pins_report(refresh=False):
         return []
     cache = _json_load(MISSING_CACHE_PATH, {})
     c = _INPLEX_CACHE.get("eps")
-    if refresh or not (c and c[1] and time.time() - c[0] < 600):
+    if refresh or not (c and c[1] and time.time() - c[0] < 45):
         _INPLEX_CACHE["eps"] = (time.time(), _scan_ep_index())
     epi = _INPLEX_CACHE["eps"][1] or {}
     today = time.strftime("%Y-%m-%d")

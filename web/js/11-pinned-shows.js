@@ -29,4 +29,9 @@ async function pinDismiss(k,s,e){try{await pinPost("dismiss",{key:k,s,e});pinsLo
 async function missSummary(){try{const d=await api("/api/missing");const r=d.result;if(!r)return;
  const hid=new Set(d.hidden||[]);const g=r.shows.filter(x=>!hid.has(x.key)&&x.missing);
  $("epsum").textContent=g.reduce((a,x)=>a+x.missing,0)+" missing in "+g.length+" shows"}catch(e){}}
-function missHubInit(){const p=localStorage.subPins;if(p=="0")$("subpins").open=false;pinsLoad();missSummary();setInterval(pinsLoad,10*60*1000)}
+function missHubInit(){const p=localStorage.subPins;if(p=="0")$("subpins").open=false;pinsLoad(true);missSummary();setInterval(()=>pinsLoad(true),5*60*1000);document.addEventListener("visibilitychange",()=>{if(!document.hidden)pinsLoad(true)})}
+/* when a copy finishes (or Plex has had a moment to scan it), look at Plex again so the pinned squares flip to "in Plex" */
+let pinSeen=null;
+function pinJobsWatch(js){const done=new Set(js.filter(j=>j.status=="done").map(j=>j.id));
+ if(pinSeen){let fresh=false;done.forEach(i=>{if(!pinSeen.has(i))fresh=true});if(fresh){setTimeout(()=>pinsLoad(true),3000);setTimeout(()=>pinsLoad(true),60000)}}
+ pinSeen=done}
