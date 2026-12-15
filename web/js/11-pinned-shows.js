@@ -8,8 +8,9 @@ function pinSeasonRow(r,x){const t=esc(JSON.stringify(r.title));const sq=(r.squa
  const L={have:"in Plex",miss:"missing",new:"NEW, not in Plex",up:"not aired yet"};
  const cells=eps.map(m=>{const tip=`E${p2(m.e)}${m.n?" “"+m.n+"”":""} · ${L[m.st]}${m.d?" · "+missDate(m.d):""}`;
   return m.st=="have"||m.st=="up"?`<span class="sq ${m.st}" title="${esc(tip)}"><i>${m.e}</i></span>`:`<button class="sq ${m.st}" title="${esc(tip+" · tap to search")}" onclick="missFind(${t},${x.s},${m.e})"><i>${m.e}</i></button>`}).join("");
+ const out=eps.filter(m=>m.st=="miss"||m.st=="new").length,pack=!x.have&&out?`<button class="btn sm sqpack" title="Search for the whole season as one download" onclick="missFind(${t},${x.s})">🔍 Search full season</button>`:"";
  const nn=eps.filter(m=>m.st=="new").length,up=eps.filter(m=>m.st=="up").length;
- const sid=r.key+"|"+x.s;return `<details class="psn"${pinIsOpen(sid,nn>0)?" open":""} ontoggle="pinTog(${esc(JSON.stringify(sid))},this)"><summary><b>Season ${x.s}</b><span class="of">${x.have} / ${x.total}${up?` · ${up} to air`:""}</span>${nn?`<span class="newbadge">${nn} new</span>`:""}</summary><div class="sqs">${cells}</div></details>`}
+ const sid=r.key+"|"+x.s;return `<details class="psn"${pinIsOpen(sid,nn>0)?" open":""} ontoggle="pinTog(${esc(JSON.stringify(sid))},this)"><summary><b>Season ${x.s}</b><span class="of">${x.have} / ${x.total}${up?` · ${up} to air`:""}</span>${nn?`<span class="newbadge">${nn} new</span>`:""}</summary><div class="sqs">${cells}${pack}</div></details>`}
 function pinCard(r){const t=esc(JSON.stringify(r.title)),k=esc(JSON.stringify(r.key));
  if(r.error)return `<div class="pcard"><div class="pnew warn">${esc(r.title)}: ${esc(r.error)} <button class="lnk" onclick="pinRemove(${k})">Unpin</button></div></div>`;
  const have=r.seasons.map(x=>"S"+p2(x.s)+" "+x.have+"/"+x.total).join(" · ");
