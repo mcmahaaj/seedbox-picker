@@ -19,6 +19,7 @@ src/discover.py
 src/wantlist.py
 src/have_index.py
 src/missing_episodes.py
+src/pinned_shows.py
 src/missing_movies.py
 src/autocopy.py
 src/update.py
@@ -46,6 +47,7 @@ web/js/06-missing-episodes.js
 web/js/07-missing-movies.js
 web/js/08-files.js
 web/js/09-transfers.js
+web/js/11-pinned-shows.js
 web/js/10-cats-start.js
 web/pix.svg
 web/setup.html

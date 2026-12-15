@@ -61,3 +61,13 @@
 .job .pscan{margin:6px 0 2px;padding:5px 8px;border-radius:8px;font-size:12px;line-height:1.35}.job .pscan.ok{background:#16301f;color:#9be3b0}.job .pscan.bad{background:#3a1f1f;color:#ffb4a8}.job .pscan.wait{background:#23293a;color:#c9d1e0}.job .pscan .btn.mini{padding:1px 8px;font-size:11px;margin-left:6px}
 .job pre{white-space:pre-wrap;font-size:11px;color:#a9b3c6;margin:6px 0 0;max-height:110px;overflow:auto}
 .st-running{color:var(--plex2)}.st-done{color:var(--ok)}.st-error{color:var(--warn)}
+/* What am I missing capsule */
+.pane.miss{border-top:3px solid #a78bfa}
+.newbadge{background:var(--warn);color:#1a1200;border-radius:999px;padding:1px 9px;font-size:11.5px;font-weight:700;white-space:nowrap}
+.mcap{border:1px solid var(--line);border-radius:12px;background:#121722;margin-bottom:10px}
+.mcap>summary{cursor:pointer;padding:10px 12px;display:flex;gap:10px;align-items:center;font-weight:600;flex-wrap:wrap}
+.mcap>summary .muted{margin-left:auto;font-weight:400;font-size:12px}
+.mcapin{padding:2px 12px 12px}.mcapin .missbtn{margin-top:8px}
+.pinadd{display:flex;gap:8px;margin:6px 0 10px}.pinadd input{flex:1;min-width:0;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:13.5px}
+.pc{margin-bottom:8px}.pnew{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.35);border-radius:10px;padding:7px 10px;margin-bottom:6px;font-size:13px}
+.pnew .pbt{display:flex;gap:6px}.mep.new{border-color:var(--warn);color:var(--warn)}

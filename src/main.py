@@ -52,6 +52,7 @@ def main():
         else:
             print(f"{client_name()} OK ({len(torrents)} torrents).")
     threading.Thread(target=auto_copy_loop, daemon=True).start()
+    threading.Thread(target=pins_loop, daemon=True).start()
     with AUTO_LOCK:
         allx = load_auto()
         for i in allx:  # older versions gave up when a download sat in a subfolder: retry those
