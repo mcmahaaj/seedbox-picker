@@ -220,7 +220,7 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 .steps .ar{text-align:center;color:#4b5468}
 .nc .d{font-family:Consolas,monospace;font-size:11px;color:var(--mut);word-break:break-all}
 /* modal */
-.modal{position:fixed;inset:0;background:rgba(5,7,12,.75);display:none;align-items:center;justify-content:center;z-index:9;backdrop-filter:blur(4px)}
+.modal{position:fixed;inset:0;background:rgba(5,7,12,.75);display:none;align-items:center;justify-content:center;z-index:100;backdrop-filter:blur(4px)}
 .modal.show{display:flex}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:18px;width:min(720px,94vw);padding:20px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
 .fromto{display:grid;grid-template-columns:1fr 50px 1fr;gap:10px;align-items:center;margin:10px 0 14px}
@@ -233,3 +233,11 @@ button.get.dim{opacity:.45;filter:saturate(.4)}
 
 
 #s_key,#s_pin{-webkit-text-security:disc}
+
+/* dialogs: always fit the screen, scroll inside, keep the close X and the buttons reachable (iPhone safe areas) */
+.modal{padding:max(10px,env(safe-area-inset-top)) max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left))}
+.modal>.card{max-height:100%;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;min-width:0}
+#smodal>.card{display:block;width:min(720px,100%)}
+.card .xbtn{position:sticky;top:0;float:right;z-index:3;width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:#222a3b;color:var(--txt);font-size:16px;cursor:pointer;margin:-6px -6px 0 8px}
+#smodal .acts{position:sticky;bottom:-20px;background:var(--panel);padding:10px 0 calc(10px + env(safe-area-inset-bottom));margin:14px 0 -20px;border-top:1px solid var(--line);z-index:2}
+@media (max-width:640px){.card{padding:14px}#smodal .acts{bottom:-14px;margin-bottom:-14px}.fromto{grid-template-columns:1fr}.fromto .ar{transform:rotate(90deg)}}
