@@ -69,6 +69,18 @@
    <div id="wsum"></div><div id="wres"></div>
   </div>
  </section>
+ <section class="pane miss" data-col="miss" id="misspane">
+  <div class="ph" onclick="toggleCol('miss')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🧭</span><div><h2>What am I missing?</h2><div class="tag">Pinned shows, missing episodes, missing movies</div></div><span class="grow"></span><span class="newbadge" id="pinbadge" style="display:none"></span></div>
+  <div class="body">
+   <details class="mcap" id="subpins" open ontoggle="localStorage.subPins=this.open?1:'0'"><summary><span>📌 Pinned shows</span><span class="newbadge" id="pinbadge2" style="display:none"></span><span class="muted" id="pinsum"></span></summary>
+    <div class="mcapin"><form class="pinadd" onsubmit="event.preventDefault();pinAdd()"><input id="pinin" list="mshows" placeholder="Pin a show: type its name..." autocomplete="off" onfocus="missLoadNames()"><button class="sbtn">📌 Pin</button><button type="button" class="btn" title="Check TVmaze again" onclick="pinsLoad(true)">↻</button></form>
+    <div id="pinlist"><div class="muted">Pin a show and it will tell you when a new episode airs that you don't have yet.</div></div></div></details>
+   <details class="mcap" id="subeps"><summary><span>📺 Missing episodes</span><span class="muted" id="epsum"></span></summary>
+    <div class="mcapin"><div class="muted">Compares every show you have with its full TVmaze episode list.</div><button type="button" class="missbtn" onclick="openMissing()">📺 Open missing episodes</button></div></details>
+   <details class="mcap" id="submov"><summary><span>🎬 Missing movies</span></summary>
+    <div class="mcapin"><div class="muted">Find what you're missing from a series, franchise, director or actor.</div><button type="button" class="missbtn" onclick="openMMiss()">🎬 Open missing movies</button></div></details>
+  </div>
+ </section>
  </div>
  <div class="mid" id="mid">
   <div class="pipe"><i></i><i></i><i></i><i></i><i></i><i></i></div>
@@ -83,7 +95,6 @@
    <div class="lbl sec">Already on this PC</div>
    <div class="psearch"><span class="psbox"><span class="psi">🔎</span><input id="psq" placeholder="Search your shows and movies..." autocomplete="off" oninput="psChanged()" onkeydown="if(event.key=='Escape')psClear()"><button type="button" id="psx" class="psx" title="Clear the search" aria-label="Clear the search" onclick="psClear()">✕</button></span><button type="button" class="psre" title="Rescan the drives" onclick="psRun(true)">↻</button></div>
    <div id="psres"></div>
-   <div class="missrow"><button type="button" class="missbtn" onclick="openMissing()" title="Compare every show you have with its full episode list">📺 Missing episodes</button><button type="button" class="missbtn" onclick="openMMiss()" title="Find the movies you're missing from a series, franchise, director or actor">🎬 Missing movies</button></div>
    <div class="psplit"></div>
    <div class="lbl sec">Send new files to</div>
    <div class="lbl">1 · Library</div><div class="libs" id="libs"></div>
@@ -164,5 +175,6 @@
 @@include js/07-missing-movies.js
 @@include js/08-files.js
 @@include js/09-transfers.js
+@@include js/11-pinned-shows.js
 @@include js/10-cats-start.js
 </script></body></html>

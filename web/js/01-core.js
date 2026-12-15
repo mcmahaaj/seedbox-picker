@@ -18,5 +18,5 @@ async function init(){
  applyCols();try{paneInit()}catch(e){console.error("panel order",e)}if(localStorage.finOpen)$("findrawer").open=true;if(localStorage.wurl)$("wurl").value=localStorage.wurl;
  try{const w=JSON.parse(localStorage.wantLast||"null");if(w&&w.items){wantItems=w.items;wantD=w.d;wantSummary(wantItems.filter(i=>i.have).length)}}catch(e){}
  renderSortHead();autos();setInterval(autos,3000);
- checkUpdate();setInterval(checkUpdate,10*60*1000);plexPoll();setInterval(plexPoll,15000);
+ checkUpdate();setInterval(checkUpdate,10*60*1000);try{missHubInit()}catch(e){console.error(e)}plexPoll();setInterval(plexPoll,15000);
 }
