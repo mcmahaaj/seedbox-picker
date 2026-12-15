@@ -77,3 +77,4 @@ body{padding-bottom:60px}body.catsout{padding-bottom:230px}
 .housecats .cat.tuck{opacity:0;transform:translateY(30px);transition:opacity .4s,transform .4s,left 0s!important}
 .housecats .cat{transition-property:left,opacity,transform}
 @media (prefers-reduced-motion:reduce){.housecats .cat{transition:none}.housecats .cat.hop{animation:none}.housecats .pose,.housecats .zz{animation:none!important;transition:none}}
+@media (max-width:640px){body{padding-bottom:110px}body.catsout{padding-bottom:280px}}
