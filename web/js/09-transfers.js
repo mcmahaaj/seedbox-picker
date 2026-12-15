@@ -101,6 +101,7 @@ async function plexRescan(id){try{await api("/api/jobs/"+id+"/plex_scan",{method
 async function jobs(){
  let d;try{d=await api("/api/jobs")}catch(e){return}
  lastJobs=d.jobs;renderNow();
+ try{pinJobsWatch(d.jobs)}catch(e){}
  hub();
  if(!d.jobs.length)return;
  $("jobs").innerHTML=d.jobs.map(j=>{const pct=j.status=="done"?100:(j.bytes_total?Math.min(100,j.bytes_done/j.bytes_total*100):0);
