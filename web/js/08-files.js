@@ -22,7 +22,7 @@ async function psUse(gi,pi,si){const g=psData[gi],p=g&&g.places[pi];if(!p)return
  const f=lib.folders.find(x=>x.path==p.folder);if(f&&!f.ok)f.ok=true;
  folder=p.folder;renderDrives();clearSub();await loadSubs();
  if(g.tv&&p.dir){$("show").value=p.name;await loadSeasons();if(si>=0)$("season").value=p.subs[si].name;else{const ps=pickedSeason();if(ps)$("season").value=seasonName(ps,new Set(p.subs.map(x=>x.name)))}}
- showDest();const d=$("dest");if(d){d.scrollIntoView({block:"nearest",behavior:"smooth"});d.animate([{boxShadow:"0 0 0 3px rgba(229,160,13,.7)"},{boxShadow:"0 0 0 0 rgba(229,160,13,0)"}],{duration:900})}}
+ showDest();const d=$("dest");if(d){d.animate([{boxShadow:"0 0 0 3px rgba(229,160,13,.7)"},{boxShadow:"0 0 0 0 rgba(229,160,13,0)"}],{duration:900})}}
 function showDest(){
  const sub=subPath().replace(/\//g,"\\");
  const show=$("show").value.trim(),season=$("season").value.trim(),tv=isTvLib();
