@@ -79,3 +79,4 @@
 .psn>summary{list-style:none}.psn>summary::before{content:"▸";color:var(--mut);width:12px}.psn[open]>summary::before{content:"▾"}
 .psn>summary{background:#161c2a;border-radius:8px;padding:8px 10px;margin:4px 0}
 .sq.new:hover,.sq.miss:hover{transform:scale(1.12)}.sq.new:active,.sq.miss:active{transform:scale(.95)}.sq{transition:transform .1s}
+.sqpack{margin-left:auto;align-self:center;white-space:nowrap}
