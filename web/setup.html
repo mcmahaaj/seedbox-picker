@@ -239,7 +239,8 @@ function addLib(name){libs.push({name,paths:[]});renderLibs()}
 function renderLibs(){$("libs").innerHTML=libs.map((l,i)=>`<div class="lib ${l.off?"off":""}"><div class="top"><input type="checkbox" ${l.off?"":"checked"} onchange="libs[${i}].off=!this.checked;renderLibs()" title="Use this library" style="width:18px;height:18px;accent-color:var(--seed)"><span class="em">${EM(l.name)}</span>
   <input type="text" value="${esc(l.name)}" placeholder="Library name" oninput="libs[${i}].name=this.value">${l.found?'<span class="found">FOUND IN PLEX</span>':""}<button class="x" onclick="libs.splice(${i},1);renderLibs()" title="Remove">✕</button></div>
   ${l.paths.map((p,j)=>`<div class="path"><span>💾 ${esc(p)}</span>${l.ok&&l.ok[j]===false?'<em class="st" style="color:var(--warn)" title="This PC can\'t open it right now">⚠ not reachable</em>':""}<button class="x" onclick="libs[${i}].paths.splice(${j},1);renderLibs()">✕</button></div>`).join("")}
-  <button class="link" onclick="browse(${i})">📁 Add a folder</button></div>`).join("")}
+  <button class="link" onclick="browse(${i})">📁 Add a folder</button>
+  <div class="path"><span>🏷 Label on the seedbox <small>(optional, ruTorrent only)</small></span><input type="text" value="${esc(l.label||"")}" placeholder="e.g. ${esc(l.name||"Movies")}" oninput="libs[${i}].label=this.value" style="max-width:200px"></div></div>`).join("")}
 async function browse(i,path){pickFor=i;$("pick").classList.add("show");await nav(path||"")}
 async function nav(path){const r=await fetch("/api/setup/browse?"+new URLSearchParams({path}));const d=await r.json();if(!r.ok){alert(d.error||"Can't open that folder");return}curPath=d.path;
  $("cur").textContent=d.path||"Pick a drive";$("usebtn").disabled=!d.path;
