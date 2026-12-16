@@ -209,14 +209,10 @@ def api_inplex():
         idx = mv
         ys = idx.get(k)
         ok = bool(ys) and (y is None or None in ys or any(abs(y - x) <= 1 for x in ys if x))
-        hit = k if ok else None
-        if not ok and len(k) >= 6:
-            hit = next((lk for lk in idx if lk != k and (lk.startswith(k) or (len(lk) >= 6 and k.startswith(lk))) and
-                        (y is None or None in idx[lk] or any(abs(y - x) <= 1 for x in idx[lk] if x))), None)
-            ok = hit is not None
+        hit = k if ok else None  # exact title only: loose prefix matches gave false "Have it"s
         out[n] = "movie" if ok else ""
         if ok:
-            where[n] = _WANT_DISP.get(hit, hit)
+            where[n] = [_WANT_DISP.get(hit, hit), _WANT_PATH.get(hit, "")]
     return jsonify(have=out, eps=eps_out, where=where)
 
 
