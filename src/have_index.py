@@ -212,7 +212,7 @@ def api_inplex():
         hit = k if ok else None  # exact title only: loose prefix matches gave false "Have it"s
         out[n] = "movie" if ok else ""
         if ok:
-            where[n] = _WANT_DISP.get(hit, hit)
+            where[n] = [_WANT_DISP.get(hit, hit), _WANT_PATH.get(hit, "")]
     return jsonify(have=out, eps=eps_out, where=where)
 
 

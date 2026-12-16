@@ -250,6 +250,7 @@ def _text_items(text):
     return items
 
 
+_WANT_PATH = {}  # library key -> where the file/folder lives, to verify "Have it"
 _WANT_DISP = {}  # library key -> a readable name, for "closest match" hints
 _WANT_WHERE = {}  # library key -> where it lives when it isn't a normal movie (e.g. "Anime · Specials")
 WANTHAVE_PATH = os.path.join(APP_DIR, "wanthave.json")
@@ -288,6 +289,7 @@ def _library_index(kinds):
                 if k:
                     idx.setdefault(k, set()).add(y)
                     _WANT_DISP.setdefault(k, e.name)
+                    _WANT_PATH.setdefault(k, e.path)
                     count += 1
                 # a plain folder without a year (e.g. "A-C" or "Collections") may hold movies inside
                 if depth < 2 and y is None and e.is_dir() and not e.name.lower().startswith("season"):
@@ -340,6 +342,9 @@ def _plex_index(kind):
                 k = _key(t)
                 idx.setdefault(k, set()).add(it.get("year"))
                 _WANT_DISP.setdefault(k, f"{it.get('title')} ({it.get('year')})")
+                _f = next((pt.get("file") for md in it.get("Media") or [] for pt in md.get("Part") or [] if pt.get("file")), None)
+                if _f:
+                    _WANT_PATH.setdefault(k, f"{sec.get('title')}: {_f}")
             # also the file and folder names, in case Plex matched a file to the wrong movie
             for m in it.get("Media") or []:
                 for part in m.get("Part") or []:
@@ -350,6 +355,7 @@ def _plex_index(kind):
                         if len(k) >= 3:
                             idx.setdefault(k, set()).add(y)
                             _WANT_DISP.setdefault(k, nm)
+                            _WANT_PATH.setdefault(k, f"{sec.get('title')}: {f}")
             count += 1
     if kind == "movie":  # films kept as a special of a show (e.g. The End of Evangelion under the anime series)
         for sec in secs:
@@ -374,6 +380,7 @@ def _plex_index(kind):
                     if len(k) >= 4:
                         idx.setdefault(k, set()).add(y)
                         _WANT_DISP.setdefault(k, f"{t} ({where})")
+                        _WANT_PATH.setdefault(k, where)
                         _WANT_WHERE.setdefault(k, where)
                 count += 1
     return idx, count
