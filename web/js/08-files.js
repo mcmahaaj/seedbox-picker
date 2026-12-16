@@ -90,7 +90,8 @@ function haveDim(n){return inPlex[n]=="movie"||inPlex[n]=="ep"}
 function haveTip(n,verb){const v=inPlex[n],x=inEps[n];if(v=="movie")return `You already have this. ${verb} it anyway?`;
  if(v=="ep")return `You already have ${x&&x.e.length>1?"these episodes":sxe(x.s,x.e[0])}. ${verb} it anyway?`;return ""}
 function haveBadge(n){const v=inPlex[n],x=inEps[n];if(!v)return "";
- if(v=="movie"){const w=inWhere[n],nm=w?w[0]:"",pa=w?w[1]:"";return `<span class="badge inplex" title="${w?"Matched in your library: "+esc(nm)+(pa?"\n"+esc(pa):"")+"\nIf that's a different title, ignore this.":"Already in your Plex library"}">🎬 Have it${w?" · "+esc(nm):""}</span>${pa?`<div class="muted" style="font-size:11px;word-break:break-all">${esc(pa)}</div>`:""}`}
+ if(v=="movie"){const w=inWhere[n];if(!w)return '<span class="badge inplex" title="Already in your Plex library">🎬 Have it</span>';
+  return `<span class="badge inplex" style="cursor:pointer" title="Click to see which file matched" onclick="event.stopPropagation();const d=this.nextElementSibling;d.style.display=d.style.display=='block'?'none':'block'">🎬 Have it ⓘ</span><span class="muted" style="display:none;font-size:11px;word-break:break-all;margin-top:2px" onclick="event.stopPropagation()">Matched: ${esc(w[0])}${w[1]?"<br>"+esc(w[1]):""}</span>`}
  const sn=x&&x.s>=0?`Season ${x.s}`:"this show",runs=x&&x.runs?` (${x.runs})`:"";
  if(v=="ep"){const lbl=x.e.length>1?`Have ${sxe(x.s,x.e[0])}–${sxe(-1,x.e[x.e.length-1])}`:`Have ${sxe(x.s,x.e[0])}`;
   return `<span class="badge inplex" title="Already on your Plex PC. You have ${x.have} episode${x.have==1?"":"s"} of ${esc(sn)}${esc(runs)}">✅ ${lbl}</span>`}
