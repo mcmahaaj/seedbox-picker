@@ -338,7 +338,8 @@ def setup_save():
             if not os.path.isdir(real_path(p)):
                 abort(400, f"{name}: this PC can't open {p} right now. Plug in or open that drive, or remove the folder.")
         libs[name] = {"paths": paths, "plex_section_id": str(lib.get("section") or ""),
-                      "seedbox_dir": (lib.get("seedbox_dir") or "").strip()}
+                      "seedbox_dir": (lib.get("seedbox_dir") or "").strip(),
+                      "label": (lib.get("label") or "").strip()[:60]}
     if not libs:
         abort(400, "Add at least one Plex library with a folder.")
     cfg["libraries"] = libs

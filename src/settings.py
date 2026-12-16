@@ -9,7 +9,8 @@ def api_settings_get():
     return jsonify(prowlarr_url=p.get("url") or f"http://{guess}:9696", has_key=bool(p.get("api_key")),
                    has_pin=bool(CFG.get("access_pin")), client=client_kind(),
                    update_source=CFG.get("update_source") or "",
-                   seedbox_dirs={n: l.get("seedbox_dir", "") for n, l in CFG["libraries"].items()})
+                   seedbox_dirs={n: l.get("seedbox_dir", "") for n, l in CFG["libraries"].items()},
+                   seedbox_labels={n: label_for(n) for n in CFG["libraries"]})
 
 
 @app.post("/api/settings")
@@ -70,6 +71,11 @@ def api_settings_set():
                 CFG["libraries"][name]["seedbox_dir"] = d
         finally:
             remote.close()
+    for name, lab in (body.get("seedbox_labels") or {}).items():
+        if name in raw.get("libraries", {}):
+            lab = (lab or "").strip()[:60]
+            raw["libraries"][name]["label"] = lab
+            CFG["libraries"][name]["label"] = lab
     shutil.copy2(CONFIG_PATH, CONFIG_PATH + ".bak")
     with open(CONFIG_PATH + ".tmp", "w", encoding="utf-8") as f:
         json.dump(raw, f, indent=2)

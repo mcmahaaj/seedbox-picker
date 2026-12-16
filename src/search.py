@@ -140,6 +140,12 @@ def api_seedbox_folders():
     return jsonify(base=base, folders=subs)
 
 
+def label_for(library):
+    """ruTorrent label for a library: only what the user set (Settings / setup), else none."""
+    lib = CFG["libraries"].get(library or "") or {}
+    return (lib.get("label") or "").strip()
+
+
 def add_via_rutorrent(filename, data, ftp_dir, label):
     """Add a torrent through the seedbox's torrent app so it saves into a chosen folder.
     ftp_dir is the folder as seen over FTP (e.g. /files/Downloads/Movies)."""
@@ -193,10 +199,10 @@ def send_torrent(filename, data, library=None):
     lib = CFG["libraries"].get(library or "") or {}
     sdir = (lib.get("seedbox_dir") or "").strip()
     if sdir and (CFG.get("rutorrent") or {}).get("url") and CFG["seedbox"].get("home"):
-        where = add_via_rutorrent(filename, data, safe_remote(sdir), library)
+        where = add_via_rutorrent(filename, data, safe_remote(sdir), label_for(library))
         return True, f"Sent to seedbox → {sdir}"
     if not CFG["seedbox"].get("watch_dir") and (CFG.get("rutorrent") or {}).get("url"):
-        add_via_rutorrent(filename, data, "", library)  # ruTorrent's own default folder
+        add_via_rutorrent(filename, data, "", label_for(library))  # ruTorrent's own default folder
         return True, "Sent to seedbox"
     return send_torrent_to_seedbox(filename, data)
 
