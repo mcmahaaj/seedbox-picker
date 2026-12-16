@@ -54,6 +54,16 @@ def api_auto():
         items = load_auto()
     torrents, _ = rutorrent_list()
     by_name = {t["name"]: t for t in (torrents or [])}
+    dirty = False
+    for it in items:
+        dirty |= settle_copying(it)
+    if dirty:
+        with AUTO_LOCK:
+            current = {i["id"]: i for i in load_auto()}
+            for it in items:
+                if it["id"] in current and current[it["id"]]["status"] == "copying":
+                    current[it["id"]] = it
+            save_auto(list(current.values()))
     for it in items:
         t = by_name.get(it["name"])
         it["pct"] = t["pct"] if t else None
@@ -63,6 +73,7 @@ def api_auto():
         if job:
             it["copy_pct"] = round(100.0 * job["bytes_done"] / job["bytes_total"], 1) if job["bytes_total"] else 0
             it["copy_current"] = job["current"]
+            it["job_status"] = job["status"]
     cutoff = time.time() - 7 * 86400
     return jsonify(items=[i for i in items if i["status"] in ("downloading", "copying") or i["added"] > cutoff][::-1])
 
@@ -76,6 +87,34 @@ def api_auto_cancel():
         for it in items:
             if it["id"] == aid and it["status"] == "downloading":
                 it["status"] = "cancelled"
+        save_auto(items)
+    return jsonify(ok=True)
+
+
+@app.post("/api/auto/resolve")
+def api_auto_resolve():
+    """Un-stick a transfer card. action "done": mark it copied (touches no files). action "retry": copy it
+    again from the seedbox; files already in the destination are skipped, never overwritten."""
+    body = request.get_json(force=True) or {}
+    aid, action = body.get("id"), body.get("action")
+    with AUTO_LOCK:
+        items = load_auto()
+        it = next((i for i in items if i["id"] == aid), None)
+        if not it or it["status"] not in ("copying", "error"):
+            abort(400, "That transfer isn't stuck.")
+        if action == "done":
+            it["status"], it["note"] = "copied", "Marked done by hand."
+        elif action == "retry":
+            path = it.get("seedbox_path")
+            if not path:
+                abort(400, "Don't know where this is on the seedbox; copy it by hand from the file browser.")
+            job = new_job([path], it["library"], it["dest"])
+            job["manual"] = False
+            log(job, "Retry: files already in the destination are skipped.")
+            threading.Thread(target=run_job, args=(job,), daemon=True).start()
+            it["status"], it["job"], it["note"] = "copying", job["id"], ""
+        else:
+            abort(400, "action must be done or retry")
         save_auto(items)
     return jsonify(ok=True)
 
@@ -101,14 +140,23 @@ def find_on_seedbox(remote, name, max_depth=4):
     return None
 
 
+def settle_copying(it):
+    """If a 'copying' item's copy job has ended (or is gone), mark the item copied/error. True if it changed."""
+    if it["status"] != "copying":
+        return False
+    job = JOBS.get(it.get("job"))
+    if job is not None and job["status"] not in ("done", "error"):
+        return False
+    it["status"] = "copied" if job and job["status"] == "done" else "error"
+    it["note"] = ((job.get("plex_scan") or {}).get("msg") or job["log"][-1]) if job and job["log"] \
+        else "Copy was interrupted (app restarted?). Use Retry copy; files already copied are skipped."
+    return True
+
+
 def auto_step(it, by_name):
     """Move one auto-copy item forward, and always say in its note what it is waiting on."""
     if it["status"] == "copying":
-        job = JOBS.get(it["job"])
-        if job is None or job["status"] in ("done", "error"):
-            it["status"] = "copied" if job and job["status"] == "done" else "error"
-            it["note"] = ((job.get("plex_scan") or {}).get("msg") or job["log"][-1]) if job and job["log"] \
-                else "Copy was interrupted (app restarted?)"
+        settle_copying(it)
         return
     t = by_name.get(it["name"])
     if t is None:
@@ -149,13 +197,17 @@ def auto_copy_loop():
             with AUTO_LOCK:
                 items = load_auto()
             waiting = [i for i in items if i["status"] in ("downloading", "copying")]
-            if not waiting or UPDATE_PENDING["version"]:
-                continue  # an update is waiting for the current copy: start new ones after the restart
-            torrents, err = rutorrent_list()
-            if torrents is None:
-                continue
-            by_name = {t["name"]: t for t in torrents}
             changed = False
+            for it in waiting:  # finished copies move on even if the torrent app or an update is in the way
+                changed |= settle_copying(it)
+            waiting = [i for i in waiting if i["status"] == "downloading"]
+            if waiting and not UPDATE_PENDING["version"]:  # with an update waiting, start new copies after the restart
+                torrents, err = rutorrent_list()
+                by_name = {t["name"]: t for t in (torrents or [])} if torrents is not None else None
+            else:
+                by_name = None
+            if by_name is None:
+                waiting = []
             for it in waiting:
                 before = (it["status"], it.get("note"))
                 try:
@@ -167,7 +219,7 @@ def auto_copy_loop():
             if changed:
                 with AUTO_LOCK:
                     current = {i["id"]: i for i in load_auto()}
-                    for it in waiting:
+                    for it in items:
                         if it["id"] in current and current[it["id"]]["status"] != "cancelled":
                             current[it["id"]] = it
                     save_auto(list(current.values()))
