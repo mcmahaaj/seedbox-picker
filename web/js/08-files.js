@@ -84,13 +84,13 @@ function renderRows(){
    <span class="rx">${hb&&!busy?hb:badge}${busy||e.dir?"":`<button class="btn sm cget rowget${hv&&haveDim(e.name)?" dim":""}" title="${hv&&haveDim(e.name)?haveTip(e.name,"Copy"):"Copy just this to your Plex PC"}" onclick="getOne(${esc(JSON.stringify(e.path))})">Get</button>`}</span></div>`}).join("")||'<div class="row"><span></span><span class="muted">Empty folder</span></div>';
  updateGo();checkInPlex();
 }
-let inPlex={},inPlexAsked=new Set(),inEps={};
+let inPlex={},inPlexAsked=new Set(),inEps={},inWhere={};
 function sxe(s,e){return (s>=0?"S"+String(s).padStart(2,"0"):"")+(e!=null?"E"+String(e).padStart(2,"0"):"")}
 function haveDim(n){return inPlex[n]=="movie"||inPlex[n]=="ep"}
 function haveTip(n,verb){const v=inPlex[n],x=inEps[n];if(v=="movie")return `You already have this. ${verb} it anyway?`;
  if(v=="ep")return `You already have ${x&&x.e.length>1?"these episodes":sxe(x.s,x.e[0])}. ${verb} it anyway?`;return ""}
 function haveBadge(n){const v=inPlex[n],x=inEps[n];if(!v)return "";
- if(v=="movie")return '<span class="badge inplex" title="Already in your Plex library">🎬 Have it</span>';
+ if(v=="movie"){const w=inWhere[n];return `<span class="badge inplex" title="${w?"Matched in your library: "+esc(w)+". If that's a different title, ignore this.":"Already in your Plex library"}">🎬 Have it${w?" · "+esc(w):""}</span>`}
  const sn=x&&x.s>=0?`Season ${x.s}`:"this show",runs=x&&x.runs?` (${x.runs})`:"";
  if(v=="ep"){const lbl=x.e.length>1?`Have ${sxe(x.s,x.e[0])}–${sxe(-1,x.e[x.e.length-1])}`:`Have ${sxe(x.s,x.e[0])}`;
   return `<span class="badge inplex" title="Already on your Plex PC. You have ${x.have} episode${x.have==1?"":"s"} of ${esc(sn)}${esc(runs)}">✅ ${lbl}</span>`}
@@ -102,7 +102,7 @@ function haveBadge(n){const v=inPlex[n],x=inEps[n];if(!v)return "";
 async function checkInPlex(extra){const names=(extra||(lastEntries||[]).map(e=>e.name)).filter(n=>!inPlexAsked.has(n)&&!/^\./.test(n));if(!names.length)return;
  names.forEach(n=>inPlexAsked.add(n));
  try{const d=await api("/api/inplex",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({names})});if(d.pending){names.forEach(n=>inPlexAsked.delete(n));clearTimeout(window._inpT);window._inpT=setTimeout(()=>{checkInPlex();if(lastResults&&lastResults.length)checkInPlex(lastResults.map(r=>r.title));if(window._lastTorD)checkInPlex(window._lastTorD.torrents.filter(t=>t.complete).map(t=>t.name).slice(0,80))},4000);return}
-  Object.assign(inPlex,d.have);Object.assign(inEps,d.eps||{});
+  Object.assign(inPlex,d.have);Object.assign(inEps,d.eps||{});Object.assign(inWhere,d.where||{});
   if(Object.values(d.have).some(Boolean)){renderRows();if(window._lastTorD)renderDl(window._lastTorD);if(lastResults&&lastResults.length&&lastResults.some(r=>d.have[r.title]))showResults(lastResults,resRanked,resNote,true)}}catch(e){names.forEach(n=>inPlexAsked.delete(n))}}
 async function getOne(path){
  picked.clear();picked.set(path,1);renderRows();
