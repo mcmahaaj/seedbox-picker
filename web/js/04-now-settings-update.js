@@ -1,4 +1,5 @@
 let lastJobs=[],lastAutos=[];
+async function resolveAuto(id,action){try{await api("/api/auto/resolve",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({id,action})})}catch(e){alert(e.message||e)}autos()}
 async function autos(){
  let d;try{d=await api("/api/auto")}catch(e){return}
  const sig=d.items.map(a=>a.id+a.status).join();const changed=window._autoSig!=null&&window._autoSig!=sig;window._autoSig=sig;
@@ -15,7 +16,7 @@ function renderNow(){
   const s2=cp?stepHtml("act cp","🚚",`Copying ${a.copy_pct||0}%`,a.copy_pct,true):ok?stepHtml("ok","🚚","Copied"):bad?stepHtml("bad","⚠️","Problem"):stepHtml("","🚚","Copy to Plex");
   const s3=ok?stepHtml("ok",libEmoji(a.library),"In Plex"):stepHtml("",libEmoji(a.library),a.library);
   cards.push({live:dl||cp,t:a.added,html:`<div class="nc ${dl||cp?"live":"fin"} ${cp?"cping":""}"><div class="tt" title="${esc(a.title||a.name)}">${dl?'<span class="livetag">DOWNLOADING</span>':cp?'<span class="livetag">COPYING</span>':""}${esc(a.name)}</div>
-   <span class="x">${dl?`<span class="link" onclick="cancelAuto('${a.id}')">cancel</span>`:cx?'<span class="muted">cancelled</span>':""}</span>
+   <span class="x">${dl?`<span class="link" onclick="cancelAuto('${a.id}')">cancel</span>`:(cp||bad)?`<span class="link" title="Copy again; files already there are skipped" onclick="resolveAuto('${a.id}','retry')">retry</span> · <span class="link" title="Mark as copied (changes no files)" onclick="resolveAuto('${a.id}','done')">mark done</span>`:cx?'<span class="muted">cancelled</span>':""}</span>
    <div class="steps">${s1}<span class="ar">➜</span>${s2}<span class="ar">➜</span>${s3}</div>
    <div class="d">→ ${esc(a.dest)}${a.note&&!ok?" · "+esc(a.note):""}</div></div>`});
  }

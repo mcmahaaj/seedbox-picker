@@ -1,4 +1,5 @@
 
+import socket
 import json
 import hmac
 import hashlib

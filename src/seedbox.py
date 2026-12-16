@@ -89,10 +89,13 @@ class SFTPRemote:
     def __init__(self):
         import paramiko
         s = CFG["seedbox"]
-        self.t = paramiko.Transport((s["host"], int(s.get("port") or 22)))
+        sock = socket.create_connection((s["host"], int(s.get("port") or 22)), timeout=30)
+        sock.settimeout(120)  # a dead connection must fail, not hang forever
+        self.t = paramiko.Transport(sock)
         self.t.set_keepalive(30)
         self.t.connect(username=s["username"], password=PASSWORD)
         self.sftp = paramiko.SFTPClient.from_transport(self.t)
+        self.sftp.get_channel().settimeout(120)
 
     def list(self, path):
         return [dict(name=e.filename, path=posixpath.join(path, e.filename), dir=stat.S_ISDIR(e.st_mode),
