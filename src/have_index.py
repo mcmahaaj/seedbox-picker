@@ -162,11 +162,14 @@ _TV_RE = _re.compile(r"^(.*?)[\s._-]+(?:S\d{1,2}(?:-?E\d{1,3})*|Season[\s._-]?\d
 _ANIME_RE = _re.compile(r"^\[[^\]]+\]\s*(.+?)\s*(?:[\[(](?:19|20)\d{2}[\])])?\s*(?:-\s*)?(?:E|EP|#)?\d{1,4}(?:v\d)?\b", _re.I)
 
 
+_AUDIO_RE = _re.compile(r"\b(flac|mp3|aac|alac|ogg|opus|wav|24bit|16bit|discography|album|soundtrack|ost|lossless|v0|320\s?kbps)\b", _re.I)
+
+
 @app.post("/api/inplex")
 def api_inplex():
     """Which of these seedbox names are already in Plex? Movies by title+year; TV by show name."""
     names = (request.get_json(force=True) or {}).get("names") or []
-    out, eps_out = {}, {}
+    out, eps_out, where = {}, {}, {}
     mv, tvi, epi = _have_index("movie"), _have_index("tv"), _have_index("eps")
     if mv is None or tvi is None or epi is None:
         return jsonify(have={}, pending=True)
@@ -195,6 +198,9 @@ def api_inplex():
                     out[n] = "season"
                 eps_out[n] = info
             continue
+        if _AUDIO_RE.search(n):  # music is never in a video library
+            out[n] = ""
+            continue
         t, y = _title_year(n)
         k = _key(t.replace(".", " ").replace("_", " "))
         if not k:
@@ -203,10 +209,14 @@ def api_inplex():
         idx = mv
         ys = idx.get(k)
         ok = bool(ys) and (y is None or None in ys or any(abs(y - x) <= 1 for x in ys if x))
+        hit = k if ok else None
         if not ok and len(k) >= 6:
-            ok = any(lk != k and (lk.startswith(k) or (len(lk) >= 6 and k.startswith(lk))) and
-                     (y is None or None in idx[lk] or any(abs(y - x) <= 1 for x in idx[lk] if x)) for lk in idx)
+            hit = next((lk for lk in idx if lk != k and (lk.startswith(k) or (len(lk) >= 6 and k.startswith(lk))) and
+                        (y is None or None in idx[lk] or any(abs(y - x) <= 1 for x in idx[lk] if x))), None)
+            ok = hit is not None
         out[n] = "movie" if ok else ""
-    return jsonify(have=out, eps=eps_out)
+        if ok:
+            where[n] = _WANT_DISP.get(hit, hit)
+    return jsonify(have=out, eps=eps_out, where=where)
 
 
