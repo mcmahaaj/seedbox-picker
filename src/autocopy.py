@@ -29,23 +29,55 @@ def api_grab():
         data, _ = prowlarr_get(url, key)
     except Exception as ex:
         abort(502, f"Couldn't fetch the .torrent through Prowlarr: {ex}")
+    if data.lstrip().startswith(b"magnet:"):
+        return _add_and_track(None, data.decode("utf-8", "replace").strip(), body.get("title"), library, body.get("folder"), dest)
     if not looks_like_torrent(data):
-        abort(502, "Prowlarr didn't return a .torrent file (magnet-only results aren't supported).")
-    name = torrent_name(data) or body.get("title") or "download"
+        abort(502, "Prowlarr didn't return a .torrent or magnet link.")
+    return _add_and_track(data, None, body.get("title"), library, body.get("folder"), dest)
+
+
+def _add_and_track(data, magnet, title, library, folder, dest):
+    """Send a .torrent (data) or magnet to the seedbox and queue the auto-copy to dest."""
+    name = (torrent_name(data) if data else magnet_name(magnet)) or title or "download"
     try:
-        ok, msg = send_torrent(safe_local_name(name)[:150] + ".torrent", data, library)
+        if magnet:
+            ok, msg = send_magnet(magnet, library)
+        else:
+            ok, msg = send_torrent(safe_local_name(name)[:150] + ".torrent", data, library)
     except Exception as ex:
         abort(502, f"Couldn't add the torrent through {client_name()} ({ex}). Nothing was sent.")
     if not ok:
         abort(409, msg)
     with AUTO_LOCK:
         items = load_auto()
-        items.append({"id": uuid.uuid4().hex[:8], "name": name, "title": body.get("title", name),
-                      "library": library, "folder": body.get("folder"), "dest": dest, "status": "downloading",
+        items.append({"id": uuid.uuid4().hex[:8], "name": name, "title": title or name,
+                      "library": library, "folder": folder, "dest": dest, "status": "downloading",
                       "added": time.time(), "job": None, "note": ""})
         save_auto(items)
     print(f"Grabbed: {name} -> auto-copy to {dest} when finished")
     return jsonify(ok=True, name=name, dest=dest)
+
+
+@app.post("/api/add_own")
+def api_add_own():
+    """Add your own .torrent file or magnet link, and auto-copy it to the chosen Plex folder when done."""
+    if not CFG["seedbox"]["watch_dir"] and not (CFG.get("rutorrent") or {}).get("url"):
+        abort(400, "Set up a torrent app or a watch folder first (⚙ Settings, or redo setup).")
+    library = request.form.get("library")
+    dest = resolve_dest(library, request.form.get("folder"), request.form.get("subfolder"))
+    magnet = (request.form.get("magnet") or "").strip()
+    f = request.files.get("torrent")
+    if magnet:
+        if not magnet.startswith("magnet:?"):
+            abort(400, "That doesn't look like a magnet link")
+        return _add_and_track(None, magnet, request.form.get("title"), library, request.form.get("folder"), dest)
+    if not f:
+        abort(400, "Choose a .torrent file or paste a magnet link")
+    data = f.read(MAX_TORRENT_BYTES + 1)
+    if not looks_like_torrent(data):
+        abort(400, "That doesn't look like a valid .torrent file")
+    return _add_and_track(data, None, request.form.get("title") or os.path.splitext(f.filename or "")[0], library,
+                          request.form.get("folder"), dest)
 
 
 @app.get("/api/auto")

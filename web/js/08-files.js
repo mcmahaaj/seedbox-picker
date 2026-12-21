@@ -117,14 +117,23 @@ let hubLabel=null;
 function updateGo(){const n=picked.size;$("go").disabled=!n;$("go").classList.toggle("pulse",n>0);
  const busy=!n&&hubLabel;$("go").classList.toggle("talk",!!busy);
  $("gocount").textContent=n?`Send ${n}`:busy?hubLabel[0]:"Pick files";$("gosub").textContent=n?"to Plex PC":busy?hubLabel[1]:"to Plex PC"}
-async function sendTorrents(files){
- if(!files||!files.length)return;
- const fd=new FormData();for(const f of files)fd.append("torrents",f);fd.append("library",lib?lib.name:"");
+function addMagnet(){const m=prompt("Paste a magnet link");if(m)addOwn(null,m.trim())}
+async function addOwn(file,magnet){
+ if(!file&&!magnet)return;
+ if(!folder){alert("Pick a drive on the Plex PC side first.");return}
+ const raw=file?file.name.replace(/\.torrent$/i,""):((magnet.match(/[?&]dn=([^&]+)/)||[])[1]||"");
+ let title=raw;try{title=decodeURIComponent(raw.replace(/\+/g," "))}catch(e){}
+ if(title){const rel=parseRelease(title),kc=resultKind({title},rel);
+  if(kc){let ki=libForCat(kc);if(ki<0&&kc=="anime")ki=libForCat("tv");if(ki>=0&&libs[ki]!==lib){pickLib(ki);await loadSubs()}}
+  await autoPlace(title)}
+ const subfolder=subPath(),where=folder+(subfolder?"\\"+subfolder.replace(/\//g,"\\"):"");
+ if(!confirm(`Add ${file?'"'+file.name+'"':"this magnet link"} to your seedbox?\n\nWhen it finishes downloading it copies automatically to the Plex PC:\n   ${lib.name} → ${where}\n\nChange the library/drive on the right first if that's not right.`))return;
+ const fd=new FormData();if(file)fd.append("torrent",file);else fd.append("magnet",magnet);
+ fd.append("title",title);fd.append("library",lib.name);fd.append("folder",folder);fd.append("subfolder",subfolder);
  $("dropmsg").innerHTML="Sending...";
- try{const d=await api("/api/add_torrent",{method:"POST",body:fd});
-  $("dropmsg").innerHTML=d.results.map(r=>`<div class="${r.ok?"ok":"warn"}">${r.ok?"🚀":"✗"} ${esc(r.name)}: ${esc(r.msg)}</div>`).join("");
-  setTimeout(torrents,1500);
- }catch(e){$("dropmsg").innerHTML=`<div class="warn">${esc(e.message)}</div>`}
+ try{const d=await api("/api/add_own",{method:"POST",body:fd});
+  $("dropmsg").innerHTML=`<div class="ok">🚀 ${esc(d.name)} sent to the seedbox</div>`;setTimeout(torrents,2000);autos();
+ }catch(e){$("dropmsg").innerHTML=`<div class="warn">✗ ${esc(e.message)}</div>`}
 }
 function crowdGet(i,src){const t=((src=="r"?window._recent:window._crowd)||[])[i];if(!t||!t.ftp_path)return;
  const k=crowdKind(t.name)[1],want=k=="kan"?/anime/i:k=="ktv"?/tv|show|series/i:k=="kmu"?/music/i:k=="kmv"?/movie|film/i:null;
