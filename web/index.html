@@ -42,9 +42,11 @@
  <section class="pane act" data-col="act">
   <div class="ph" onclick="toggleCol('act')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🆕</span><div><h2>Recently added</h2><div class="tag">Downloading now, and what’s new on your seedbox</div></div><span class="grow"></span><button class="btn" onclick="event.stopPropagation();torrents()">↻ Refresh</button></div>
   <div class="body">
-   <div id="drop" style="display:none" onclick="document.getElementById('tfile').click()">
-    <b>🧲 Drop .torrent files here</b> (or click) to start them on the seedbox
-    <input type="file" id="tfile" accept=".torrent" multiple style="display:none" onchange="sendTorrents(this.files);this.value=''">
+   <div id="drop">
+    <button class="btn" onclick="document.getElementById('tfile').click()" title="Add your own .torrent file">🧲 Add .torrent</button>
+    <button class="btn" onclick="addMagnet()" title="Paste a magnet link">🔗 Magnet</button>
+    <input type="file" id="tfile" accept=".torrent" style="display:none" onchange="addOwn(this.files[0]);this.value=''">
+    <span class="muted" style="font-size:12px">goes to the library and folder chosen on the right, then copies over when done</span>
     <div id="dropmsg"></div>
    </div>
    <div id="dlpanel"></div>

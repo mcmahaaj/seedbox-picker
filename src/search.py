@@ -207,6 +207,59 @@ def send_torrent(filename, data, library=None):
     return send_torrent_to_seedbox(filename, data)
 
 
+def magnet_name(magnet):
+    """Display name inside a magnet link (dn=...), if any."""
+    q = urllib.parse.parse_qs(urllib.parse.urlparse(magnet).query)
+    return (q.get("dn") or [""])[0].strip()
+
+
+def add_magnet(magnet, ftp_dir, label):
+    """Add a magnet link through the torrent app (needs the app's web API; no watch-folder route)."""
+    rt = CFG.get("rutorrent") or {}
+    home = (CFG["seedbox"].get("home") or "").rstrip("/")
+    abs_dir = home + "/" + ftp_dir.strip("/") if ftp_dir else ""
+    t = client_type()
+    _TORRENT_CACHE.update(at=0)
+    if t == "qbittorrent":
+        form = {"urls": magnet}
+        if abs_dir:
+            form["savepath"] = abs_dir
+        body = _qbit("/api/v2/torrents/add", urllib.parse.urlencode(form).encode(),
+                     {"Content-Type": "application/x-www-form-urlencoded"})
+        if b"fail" in body.lower():
+            raise RuntimeError("qBittorrent refused the magnet (already added?)")
+    elif t == "deluge":
+        _deluge("core.add_torrent_magnet", magnet, {"download_location": abs_dir} if abs_dir else {})
+    elif t == "transmission":
+        args = {"filename": magnet}
+        if abs_dir:
+            args["download-dir"] = abs_dir
+        _transmission("torrent-add", args)
+    else:
+        form = {"url": magnet, "label": label or ""}
+        if abs_dir:
+            form["dir_edit"] = abs_dir
+        req = urllib.request.Request(rt["url"].rstrip("/") + "/php/addtorrent.php?json=1",
+                                     data=urllib.parse.urlencode(form).encode(), method="POST",
+                                     headers={"Authorization": rutorrent_auth_header()})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            body = r.read().decode("utf-8", "replace").lower()
+        if "fail" in body or "error" in body:
+            raise RuntimeError("ruTorrent refused the magnet")
+
+
+def send_magnet(magnet, library=None):
+    if not (CFG.get("rutorrent") or {}).get("url"):
+        return False, "Magnet links need a torrent app set up (⚙ Settings); a watch folder can't take them"
+    lib = CFG["libraries"].get(library or "") or {}
+    sdir = (lib.get("seedbox_dir") or "").strip()
+    if sdir and CFG["seedbox"].get("home"):
+        add_magnet(magnet, safe_remote(sdir), label_for(library))
+        return True, f"Sent to seedbox → {sdir}"
+    add_magnet(magnet, "", label_for(library))
+    return True, "Sent to seedbox"
+
+
 def send_torrent_to_seedbox(filename, data):
     """Upload one .torrent into the watch folder. Never replaces an existing file."""
     if not CFG["seedbox"].get("watch_dir"):
