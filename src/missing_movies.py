@@ -29,7 +29,7 @@ def _wd_fetch(url, data=None, timeout=60):
             with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
                 return json.loads(r.read().decode("utf-8", "replace"))
         except urllib.error.HTTPError as ex:
-            if ex.code in (429, 503) and attempt < 3:
+            if ex.code in (429, 500, 502, 503, 504) and attempt < 3:
                 try:
                     pause = min(int(ex.headers.get("Retry-After") or 0), 30)
                 except ValueError:
@@ -200,16 +200,20 @@ def _wd_search(text, role):
     if not cands:
         return []
     vals = " ".join("wd:" + c["qid"] for c in cands)
-    q = f"""SELECT ?c ?k (COUNT(DISTINCT ?film) AS ?n) WHERE {{
-  VALUES ?c {{ {vals} }}
-  {{ ?film wdt:P57 ?c . BIND("director" AS ?k) }} UNION {{ ?film wdt:P161 ?c . BIND("actor" AS ?k) }}
-  UNION {{ ?film wdt:P179 ?c . BIND("series" AS ?k) }} UNION {{ ?film wdt:P179/wdt:P179 ?c . BIND("series" AS ?k) }}
-  UNION {{ ?film wdt:P8345 ?c . BIND("franchise" AS ?k) }} UNION {{ ?film wdt:P179/wdt:P8345 ?c . BIND("franchise" AS ?k) }}
-  {_WD_FILM}
-}} GROUP BY ?c ?k"""
+    # light count: only the asked-for role, and direct film types (no subclass walking), so Wikidata doesn't time out
+    pats = {"director": '?film wdt:P57 ?c', "actor": '?film wdt:P161 ?c',
+            "series": '{ ?film wdt:P179 ?c } UNION { ?film wdt:P179/wdt:P179 ?c }',
+            "franchise": '{ ?film wdt:P8345 ?c } UNION { ?film wdt:P179/wdt:P8345 ?c } UNION { ?film wdt:P179 ?c }'}
     counts = {}
-    for r in _sparql(q, max_age=7 * 86400):
-        counts.setdefault(_qid(r["c"]), {})[r["k"]] = int(r.get("n") or 0)
+    for k in ([role] if role in pats else list(pats)):
+        q = f"""SELECT ?c (COUNT(DISTINCT ?film) AS ?n) WHERE {{
+  VALUES ?c {{ {vals} }}
+  {pats[k]}
+  ?film wdt:P31 ?ft . VALUES ?ft {{ wd:Q11424 wd:Q202866 wd:Q226730 }}
+  ?film wikibase:sitelinks ?sl . FILTER(?sl >= 3)
+}} GROUP BY ?c"""
+        for r in _sparql(q, max_age=7 * 86400):
+            counts.setdefault(_qid(r["c"]), {})[k] = int(r.get("n") or 0)
     out = []
     for c in cands:
         n = counts.get(c["qid"]) or {}
