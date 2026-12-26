@@ -78,8 +78,8 @@ function resultKind(r,rel){const c=(r.cats||[]).join(" ").toLowerCase();
  if(c.includes("anime"))return "anime";if(c.includes("audiobook"))return "audiobooks";if(c.includes("audio")||c.includes("music"))return "music";
  if(c.includes("tv"))return "tv";if(c.includes("movie"))return "movies";if(c.includes("book"))return "books";
  return rel?"tv":""}
-async function grab(i){
- const r=lastResults[i];if(!folder){alert("Pick a drive on the Plex PC side first.");return}
+async function grab(i,list,btnId){
+ const r=(list||lastResults)[i];if(!folder){alert("Pick a drive on the Plex PC side first.");return}
  const rel=parseRelease(r.title),kc=resultKind(r,rel),kl=KIND_LABEL[kc]||"";
  let nolib="";if(kc){let ki=libForCat(kc);if(ki<0&&kc=="anime")ki=libForCat("tv");if(ki<0)nolib=`You don't have a ${kl} library, so it goes to ${lib.name}.`;else if(libs[ki]!==lib){pickLib(ki);await loadSubs()}}
  await autoPlace(r.title);
@@ -89,7 +89,7 @@ async function grab(i){
   sb=t.kind=="folder"?`   ${t.where}`:t.kind=="default"?`   ${t.where||"your torrent app's default folder"} (no ${lib.name} folder set in ⚙ Settings)`:`   your torrent app's folder (sent via the watch folder ${t.where})`}catch(e){sb="   your torrent app's default folder"}
  const kind=nolib?`This looks like ${kl}. ${nolib}`:kc=="tv"&&rel?`This looks like a TV show (${rel.show}, season ${rel.season}), so it goes to ${lib.name}.`:kc?`This looks like ${kl}, so it goes to ${lib.name}.`:`This goes to your ${lib.name} library.`;
  if(!confirm(`Get "${r.title}" (${fmt(r.size)})?\n\n${kind}\n\n1. Downloads on your seedbox to:\n${sb}\n2. When finished, copies automatically to the Plex PC:\n   ${lib.name} → ${where}\n\nChange the library/drive on the right, or the seedbox folder in ⚙ Settings, if that's not right.`))return;
- const b=$("get"+i);b.disabled=true;b.textContent="...";$("mid").classList.add("dl");$("hubmsg").innerHTML="<b>⬇ Sending to the seedbox...</b>";hubLabel=["Sending to","seedbox"];updateGo();
+ const b=$(btnId||"get"+i);b.disabled=true;b.textContent="...";$("mid").classList.add("dl");$("hubmsg").innerHTML="<b>⬇ Sending to the seedbox...</b>";hubLabel=["Sending to","seedbox"];updateGo();
  try{const d=await api("/api/grab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:r.url,title:r.title,library:lib.name,folder,subfolder})});
   b.textContent="✓";setTimeout(torrents,2000);autos();
  }catch(e){b.disabled=false;b.textContent="Get";alert(e.message)}
