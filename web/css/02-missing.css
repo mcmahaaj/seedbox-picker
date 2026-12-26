@@ -93,3 +93,5 @@
  .fhead .mbar{width:100%}.fseq{grid-template-columns:minmax(0,1fr) auto}
 }
 .mpick input{min-width:0;width:100%}.mpick .btn{flex:none}
+/* iPhone Safari zooms the whole page when you tap a text box smaller than 16px, and stays zoomed: keep them 16px */
+@media (max-width:640px){input,select,textarea{font-size:16px!important}}
