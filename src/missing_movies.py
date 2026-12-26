@@ -201,7 +201,7 @@ def _wd_search(text, role):
         return []
     vals = " ".join("wd:" + c["qid"] for c in cands)
     # light count: only the asked-for role, and direct film types (no subclass walking), so Wikidata doesn't time out
-    pats = {"director": '?film wdt:P57 ?c', "actor": '?film wdt:P161 ?c',
+    pats = {"director": '?film wdt:P57 ?c .', "actor": '?film wdt:P161 ?c .',
             "series": '{ ?film wdt:P179 ?c } UNION { ?film wdt:P179/wdt:P179 ?c }',
             "franchise": '{ ?film wdt:P8345 ?c } UNION { ?film wdt:P179/wdt:P8345 ?c } UNION { ?film wdt:P179 ?c }'}
     counts = {}
