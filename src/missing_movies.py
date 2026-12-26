@@ -369,6 +369,33 @@ def api_mmissing_run():
     return api_mmissing()
 
 
+_MM_JOBS = {}  # key -> {"t", "done", "val", "err"}; slow Wikidata lookups run here so the phone's connection never sits idle
+
+
+def _mm_async(key, fn, wait=12):
+    """Run fn in the background. Returns (done, value, error); not done yet means 'ask again'."""
+    with _WD_CACHE_LOCK:
+        for k in [k for k, j in _MM_JOBS.items() if time.time() - j["t"] > 600]:
+            _MM_JOBS.pop(k, None)
+        job = _MM_JOBS.get(key)
+        if job is None or (job["done"] and job["err"]):
+            job = _MM_JOBS[key] = {"t": time.time(), "done": False, "val": None, "err": ""}
+
+            def run(job=job):
+                try:
+                    job["val"] = fn()
+                except urllib.error.URLError as ex:
+                    job["err"] = f"Couldn't reach Wikidata, where the film lists come from ({getattr(ex, 'reason', ex)})."
+                except Exception as ex:
+                    job["err"] = f"Wikidata lookup failed ({ex})."
+                job["done"] = True
+            threading.Thread(target=run, daemon=True).start()
+    end = time.time() + wait
+    while not job["done"] and time.time() < end:
+        time.sleep(0.3)
+    return job["done"], job["val"], job["err"]
+
+
 @app.get("/api/mmissing/search")
 def api_mmissing_search():
     """Who / what matches the text: directors, actors, film series and franchises."""
@@ -376,10 +403,10 @@ def api_mmissing_search():
     role = request.args.get("role") or ""
     if not text:
         abort(400, "Type a name to look for.")
-    try:
-        return jsonify(results=_wd_search(text, role))
-    except urllib.error.URLError as ex:
-        abort(502, f"Couldn't reach Wikidata, where the film lists come from ({getattr(ex, 'reason', ex)}).")
+    done, val, err = _mm_async(("s", text.lower(), role), lambda: _wd_search(text, role))
+    if err:
+        abort(502, err)
+    return jsonify(pending=True) if not done else jsonify(results=val)
 
 
 @app.get("/api/mmissing/list")
@@ -389,14 +416,16 @@ def api_mmissing_list():
     role = request.args.get("role") or ""
     if not _re.fullmatch(r"Q\d+", qid) or role not in _FILM_ROLES:
         abort(400, "Pick a result first.")
-    try:
-        films = _wd_list(qid, role)
-        have = _movie_have()
-    except urllib.error.URLError as ex:
-        abort(502, f"Couldn't reach Wikidata, where the film lists come from ({getattr(ex, 'reason', ex)}).")
-    rows = _film_rows(films, have, time.strftime("%Y-%m-%d"))
-    return jsonify(films=rows, have=sum(r["state"] == "have" for r in rows),
-                   missing=sum(r["state"] == "missing" for r in rows), soon=sum(r["state"] == "soon" for r in rows))
+    today = time.strftime("%Y-%m-%d")
+
+    def work():
+        rows = _film_rows(_wd_list(qid, role), _movie_have(), today)
+        return dict(films=rows, have=sum(r["state"] == "have" for r in rows),
+                    missing=sum(r["state"] == "missing" for r in rows), soon=sum(r["state"] == "soon" for r in rows))
+    done, val, err = _mm_async(("l", qid, role, today), work)
+    if err:
+        abort(502, err)
+    return jsonify(pending=True) if not done else jsonify(val)
 
 
 @app.post("/api/mmissing/hide")

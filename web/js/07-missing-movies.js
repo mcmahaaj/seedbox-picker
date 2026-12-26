@@ -12,14 +12,15 @@ async function mmLoad(){clearTimeout(mmT);
 async function mmRun(){mmView=null;try{const d=await api("/api/mmissing/run",{method:"POST"});mmSt=d.status;mmRender();mmT=setTimeout(mmLoad,1200)}catch(e){alert(e.message)}}
 async function mmSearch(){const q=$("fq").value.trim();if(!q)return;const role=localStorage.mmRole||"";
  mmView={loading:"Looking for “"+q+"”…"};mmRender();
- try{const d=await api("/api/mmissing/search?"+new URLSearchParams({q,role}));mmView={q,role,cands:d.results};
+ try{const d=await mmApi("/api/mmissing/search?"+new URLSearchParams({q,role}));mmView={q,role,cands:d.results};
   if(d.results.length==1){const c=d.results[0],k=role||mmBestRole(c);return mmOpen(c.qid,k,c.name,c.desc)}}
  catch(e){mmView={error:e.message}}
  mmRender()}
 function mmBestRole(c){const n=c.counts||{};return ["series","director","actor","franchise"].sort((a,b)=>(n[b]||0)-(n[a]||0))[0]}
+async function mmApi(u){for(let i=0;i<90;i++){const d=await api(u);if(!d.pending)return d;await new Promise(r=>setTimeout(r,1500))}throw new Error("Wikidata is taking too long. Try again in a minute.")}
 async function mmOpen(qid,role,name,desc){const back=mmView&&mmView.cands?mmView:null;
  mmView={loading:"Reading every film of "+name+"…",back};mmRender();
- try{const d=await api("/api/mmissing/list?"+new URLSearchParams({qid,role}));mmView={list:d,qid,role,name,desc,back,tab:d.missing?"missing":"all"}}
+ try{const d=await mmApi("/api/mmissing/list?"+new URLSearchParams({qid,role}));mmView={list:d,qid,role,name,desc,back,tab:d.missing?"missing":"all"}}
  catch(e){mmView={error:e.message,back}}
  mmRender()}
 async function mmHide(k,unhide){try{const d=await api("/api/mmissing/hide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k,unhide:!!unhide})});mmHidden=d.hidden;mmRender()}catch(e){alert(e.message)}}
