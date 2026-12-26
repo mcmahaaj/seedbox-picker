@@ -80,3 +80,16 @@
 .psn>summary{background:#161c2a;border-radius:8px;padding:8px 10px;margin:4px 0}
 .sq.new:hover,.sq.miss:hover{transform:scale(1.12)}.sq.new:active,.sq.miss:active{transform:scale(.95)}.sq{transition:transform .1s}
 .sqpack{margin-left:auto;align-self:center;white-space:nowrap}
+/* phones: missing dialogs never wider than the screen, header buttons wrap */
+#fmodal .card,#mmodal .card{width:min(880px,100%);box-sizing:border-box;min-width:0}
+.mhead>*{min-width:0}.mhead h3{flex:1 1 100%}.mhead .btn{flex:1 1 auto}
+#fbody,#mbody{min-width:0}#fbody *,.msh,.msb{min-width:0}
+@media (max-width:640px){
+ .mhead .muted{flex:1 1 100%;order:3}
+ .msh>summary{grid-template-columns:minmax(0,1fr) auto;gap:6px 10px}.msh>summary .mbar{grid-column:1/-1}.mcount{min-width:0}
+ .mse{grid-template-columns:36px 52px minmax(0,1fr)}.mse .of{grid-column:2/-1}
+ .ffilm{grid-template-columns:minmax(0,1fr) auto;gap:2px 8px}.ffilm .no,.ffilm .yr{display:none}
+ .fcand{flex-wrap:wrap}.fcand .rl{justify-content:flex-start}
+ .fhead .mbar{width:100%}.fseq{grid-template-columns:minmax(0,1fr) auto}
+}
+.mpick input{min-width:0;width:100%}.mpick .btn{flex:none}
