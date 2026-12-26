@@ -95,3 +95,6 @@
 .mpick input{min-width:0;width:100%}.mpick .btn{flex:none}
 /* iPhone Safari zooms the whole page when you tap a text box smaller than 16px, and stays zoomed: keep them 16px */
 @media (max-width:640px){input,select,textarea{font-size:16px!important}}
+.inlp{background:#121826;border:1px solid #1e2534;border-radius:8px;margin:4px 0 8px;padding:4px 6px;max-height:300px;overflow:auto}
+.inlr{display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:4px 2px;border-top:1px solid #1e2534;font-size:12.5px}
+.inlr .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

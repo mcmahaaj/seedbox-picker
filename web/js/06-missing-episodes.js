@@ -17,6 +17,26 @@ async function missShow(name){missOnly={loading:name};$("mmodal").classList.add(
  if(!miss){try{const d=await api("/api/missing");miss=d.result;missHidden=d.hidden||[];missSt=d.status}catch(e){}}
  missRender()}
 async function missHide(k,unhide){try{const d=await api("/api/missing/hide",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({key:k,unhide:!!unhide})});missHidden=d.hidden;missRender()}catch(e){alert(e.message)}}
+// Inline "Find": torrent results open right under the row, so the Missing list stays put.
+const inl={};let inlN=0;
+function inlEsc(k){return esc(JSON.stringify(k))}
+function inlBody(k){const v=inl[k];if(!v)return "";
+ if(v.err)return `<div class="warn" style="padding:6px">${esc(v.err)}</div>`;
+ if(v.busy&&!v.res.length)return `<div class="muted" style="padding:6px">🔎 Searching ${esc(v.q)}… ${esc(v.note||"")}</div>`;
+ if(!v.res.length)return `<div class="muted" style="padding:6px">Nothing found for “${esc(v.q)}”. ${esc(v.note||"")}</div>`;
+ return `<div class="muted" style="padding:2px 6px;font-size:12px">${v.busy?"Still searching… ":""}Results for “${esc(v.q)}” (top ${Math.min(v.res.length,10)} of ${v.res.length})</div>`+v.res.slice(0,10).map((r,i)=>`<div class="inlr"><span class="tt" title="${esc(r.title)}">${esc(r.title)}</span><span class="muted">${fmt(r.size)}</span><span class="seed">▲${r.seeders}</span><button class="btn sm" id="iget${v.id}_${i}" onclick="grab(${i},inl[${inlEsc(k)}].res,'iget${v.id}_${i}')">Get</button></div>`).join("")}
+function inlHtml(k){const v=inl[k];return v?`<div class="inlp" id="inl${v.id}"><button class="lnk" style="float:right" onclick="inlClose(${inlEsc(k)})">✕ close</button>${inlBody(k)}</div>`:""}
+function inlPaint(k){const v=inl[k],e=v&&$("inl"+v.id);if(e)e.innerHTML=`<button class="lnk" style="float:right" onclick="inlClose(${inlEsc(k)})">✕ close</button>`+inlBody(k)}
+function inlClose(k){const v=inl[k];if(!v)return;const e=$("inl"+v.id);delete inl[k];if(e)e.remove()}
+async function inlFind(k,q,cat,rerender){
+ if(inl[k]&&inl[k].q==q){inlClose(k);return}
+ inlClose(k);const v=inl[k]={id:++inlN,q,res:[],busy:true,note:""};rerender();
+ if(indexers===null){try{indexers=(await api("/api/indexers")).indexers}catch(e){indexers=[]}}
+ const ixs=indexers.length>1?indexers:[{id:"",name:"your trackers"}];let errs=[];
+ await Promise.all(ixs.map(async i=>{try{const d=await api("/api/search?"+new URLSearchParams({q,cat,indexer:i.id}));if(inl[k]!==v)return;v.res=v.res.concat(d.results).sort((a,b)=>b.seeders-a.seeders||(b.grabs||0)-(a.grabs||0));inlPaint(k)}catch(e){errs.push(e.message)}}));
+ if(inl[k]!==v)return;v.busy=false;if(errs.length)v.note=errs[0];inlPaint(k)}
+function missFindQ(t,s,e){return missName(t)+" S"+p2(s)+(e?"E"+p2(e):"")}
+function missFindIn(t,s,e){inlFind("e:"+t+":"+s,missFindQ(t,s,e),"tv",missRender)}
 function missFind(t,s,e){closeMissing();const st=colState();if(st.find)toggleCol("find");
  const i=libForCat("tv");if(i>=0&&libs[i]!==lib)pickLib(i);
  $("q").value=missName(t)+" S"+p2(s)+(e?"E"+p2(e):"");$("qcat").value="tv";doSearch();$("findpane").scrollIntoView({behavior:"smooth",block:"start"})}
@@ -29,11 +49,11 @@ function missCard(r,open){const t=esc(JSON.stringify(r.title));
  const done=r.seasons.filter(x=>!x.missing.length).map(x=>"S"+p2(x.s));
  const pct=r.aired?Math.round(100*r.have/r.aired):0;
  const rows=r.show.map(x=>{
-  if(!x.have)return `<div class="mse none"><b>S${p2(x.s)}</b><span class="of">0 / ${x.total}</span><span class="chips">You have none of this season</span><button class="btn sm" onclick="missFind(${t},${x.s})">🔍 Find season</button></div>`;
+  if(!x.have)return `<div class="mse none"><b>S${p2(x.s)}</b><span class="of">0 / ${x.total}</span><span class="chips">You have none of this season</span><button class="btn sm" onclick="missFindIn(${t},${x.s})">🔍 Find season</button></div>`+inlHtml("e:"+r.title+":"+x.s);
   const chips=missRuns(x.missing).map(run=>run.length==1
-   ?`<button class="mep" title="${esc((run[0].name?"“"+run[0].name+"” · ":"")+"aired "+missDate(run[0].date))}" onclick="missFind(${t},${x.s},${run[0].e})">E${p2(run[0].e)}</button>`
-   :`<button class="mep" title="${run.length} episodes in a row, aired ${esc(missDate(run[0].date))} to ${esc(missDate(run[run.length-1].date))}. Searches the season." onclick="missFind(${t},${x.s})">E${p2(run[0].e)}–E${p2(run[run.length-1].e)}</button>`).join("");
-  return `<div class="mse"><b>S${p2(x.s)}</b><span class="of">${x.have} / ${x.total}</span><span class="chips">${chips}</span><button class="btn sm" onclick="missFind(${t},${x.s})" title="Search for a pack of the whole season">🔍 Season</button></div>`}).join("");
+   ?`<button class="mep" title="${esc((run[0].name?"“"+run[0].name+"” · ":"")+"aired "+missDate(run[0].date))}" onclick="missFindIn(${t},${x.s},${run[0].e})">E${p2(run[0].e)}</button>`
+   :`<button class="mep" title="${run.length} episodes in a row, aired ${esc(missDate(run[0].date))} to ${esc(missDate(run[run.length-1].date))}. Searches the season." onclick="missFindIn(${t},${x.s})">E${p2(run[0].e)}–E${p2(run[run.length-1].e)}</button>`).join("");
+  return `<div class="mse"><b>S${p2(x.s)}</b><span class="of">${x.have} / ${x.total}</span><span class="chips">${chips}</span><button class="btn sm" onclick="missFindIn(${t},${x.s})" title="Search for a pack of the whole season">🔍 Season</button></div>`+inlHtml("e:"+r.title+":"+x.s)}).join("");
  const nx=r.next?`<span>Next: S${p2(r.next.s)}E${p2(r.next.e)}${r.next.name?" “"+esc(r.next.name)+"”":""} on ${esc(missDate(r.next.date))}</span>`:"";
  return `<details class="msh"${open?" open":""}><summary><span class="mt">${esc(missName(r.title))}${r.year?` <small>(${r.year})</small>`:""}</span><span class="mstat${r.status=="Running"?" run":""}">${r.status=="Running"?"● Still airing":esc(r.status||"")}</span><span class="mbar" title="You have ${r.have} of ${r.aired} aired episodes"><i style="width:${pct}%"></i></span><span class="mcount">${r.miss?r.miss+" missing":"✓ complete"}</span></summary>
   <div class="msb">${rows}<div class="mfoot">${done.length?`<span>✓ Complete: ${done.join(", ")}</span>`:""}${nx}<span style="flex:1"></span>${r.url?`<a href="${esc(r.url)}" target="_blank" rel="noopener">Episode list ↗</a>`:""}<button class="lnk" onclick="missHide(${esc(JSON.stringify(r.key))})">Don't list this show</button></div></div></details>`}
