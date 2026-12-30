@@ -50,12 +50,13 @@ def _add_and_track(data, magnet, title, library, folder, dest):
         abort(409, msg)
     with AUTO_LOCK:
         items = load_auto()
-        items.append({"id": uuid.uuid4().hex[:8], "name": name, "title": title or name,
+        gid = uuid.uuid4().hex[:8]
+        items.append({"id": gid, "name": name, "title": title or name,
                       "library": library, "folder": folder, "dest": dest, "status": "downloading",
                       "added": time.time(), "job": None, "note": ""})
         save_auto(items)
     print(f"Grabbed: {name} -> auto-copy to {dest} when finished")
-    return jsonify(ok=True, name=name, dest=dest)
+    return jsonify(ok=True, id=gid, name=name, dest=dest)
 
 
 @app.post("/api/add_own")

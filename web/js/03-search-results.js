@@ -8,7 +8,7 @@ function showResults(list,ranked,note,keep){if(!keep&&browsing){resSort=bsort;re
  $("sres").innerHTML=(note?`<div class="muted" style="padding:6px 10px">${esc(note)}</div>`:"")+(list.length?`<div class="reshead ${ranked?"ranked":""}">${ranked?"<span class='l'>#</span>":""}<span class="l" style="cursor:pointer" onclick="sortRes('new')">${resSort=="new"?`<b style='color:var(--seed2)'>${resDir>0?"Newest first":"Oldest first"}</b>`:"Name · age"}</span>${hd}<span></span></div>`:"")+(list.length?list.map((r,i)=>`<div class="res ${ranked?"ranked":""}">${ranked?`<span class="rank">${i+1}</span>`:""}<div class="t"><div title="${esc(r.title)}">${qual(r.title)}${esc(r.title)}</div>
    <div class="meta"><span class="ix">${esc(r.indexer)}</span>${esc(r.cats.filter(Boolean).join(" · "))}${r.date?" · "+ago(r.date):""}</div></div>
    <span class="sz">${fmt(r.size)}</span><span class="seed" title="seeders / leechers">▲${r.seeders}</span><span class="grab" title="times snatched">⤓${r.grabs||0}</span>
-   <span class="rget">${haveBadge(r.title)}<button class="get${haveDim(r.title)?" dim":""}" id="get${i}" onclick="grab(${i})" ${haveDim(r.title)?`title="${haveTip(r.title,"Get")}"`:""}>Get</button></span></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
+   <span class="rget">${haveBadge(r.title)}<button class="get${haveDim(r.title)?" dim":""}" id="get${i}" onclick="grab(${i})" ${haveDim(r.title)?`title="${haveTip(r.title,"Get")}"`:""} ${grabAttr(r.url)}</button></span></div>`).join(""):'<div class="muted" style="padding:10px">Nothing here for that time range.</div>');
  qClearShow();checkInPlex(list.map(r=>r.title))}
 function qClearShow(){$("qclear").style.display=($("q").value||!browsing)?"block":"none"}
 function clearSearch(){$("q").value="";lastResults=[];loadBrowse();qClearShow();$("q").focus()}
@@ -78,8 +78,26 @@ function resultKind(r,rel){const c=(r.cats||[]).join(" ").toLowerCase();
  if(c.includes("anime"))return "anime";if(c.includes("audiobook"))return "audiobooks";if(c.includes("audio")||c.includes("music"))return "music";
  if(c.includes("tv"))return "tv";if(c.includes("movie"))return "movies";if(c.includes("book"))return "books";
  return rel?"tv":""}
+// What each Get button did, by download link, so it survives the lists redrawing.
+const grabs={};
+function grabLook(url){const g=grabs[url];if(!g)return {t:"Get"};
+ if(g.sending)return {t:"Sending…",off:true};
+ const a=(lastAutos||[]).find(x=>x.id==g.id);
+ if(!a||a.status=="downloading")return {t:"Downloading…",off:true,tip:a&&a.pct!=null?`Seedbox download ${Math.floor(a.pct)}%`:"Downloading on the seedbox"};
+ if(a.status=="copying")return {t:"Copying…",off:true,tip:"Copying to the Plex PC"};
+ if(a.status=="copied")return {t:"✓ Done",off:true,tip:"Copied to the Plex PC"};
+ if(a.status=="error")return {t:"⚠ Failed",off:true,tip:a.note||"See Transfers for details"};
+ return {t:"Get"}}
+// Ends a <button> tag: the link, the state and the label.
+function grabAttr(url){const l=grabLook(url);return `data-g="${esc(url)}"${l.off?" disabled":""}${l.tip?` title="${esc(l.tip)}"`:""}>${l.t}`}
+function paintGrabs(){document.querySelectorAll("button[data-g]").forEach(b=>{const l=grabLook(b.dataset.g);
+ if(b.textContent!=l.t)b.textContent=l.t;b.disabled=!!l.off;if(l.tip)b.title=l.tip})}
 async function grab(i,list,btnId){
  const r=(list||lastResults)[i];if(!folder){alert("Pick a drive on the Plex PC side first.");return}
+ if(grabs[r.url]&&grabLook(r.url).off)return;
+ grabs[r.url]={sending:true};paintGrabs();
+ const undo=()=>{delete grabs[r.url];paintGrabs()};
+ try{
  const rel=parseRelease(r.title),kc=resultKind(r,rel),kl=KIND_LABEL[kc]||"";
  let nolib="";if(kc){let ki=libForCat(kc);if(ki<0&&kc=="anime")ki=libForCat("tv");if(ki<0)nolib=`You don't have a ${kl} library, so it goes to ${lib.name}.`;else if(libs[ki]!==lib){pickLib(ki);await loadSubs()}}
  await autoPlace(r.title);
@@ -88,9 +106,10 @@ async function grab(i,list,btnId){
  let sb="";try{const t=await api("/api/seedbox_target?"+new URLSearchParams({library:lib.name}));
   sb=t.kind=="folder"?`   ${t.where}`:t.kind=="default"?`   ${t.where||"your torrent app's default folder"} (no ${lib.name} folder set in ⚙ Settings)`:`   your torrent app's folder (sent via the watch folder ${t.where})`}catch(e){sb="   your torrent app's default folder"}
  const kind=nolib?`This looks like ${kl}. ${nolib}`:kc=="tv"&&rel?`This looks like a TV show (${rel.show}, season ${rel.season}), so it goes to ${lib.name}.`:kc?`This looks like ${kl}, so it goes to ${lib.name}.`:`This goes to your ${lib.name} library.`;
- if(!confirm(`Get "${r.title}" (${fmt(r.size)})?\n\n${kind}\n\n1. Downloads on your seedbox to:\n${sb}\n2. When finished, copies automatically to the Plex PC:\n   ${lib.name} → ${where}\n\nChange the library/drive on the right, or the seedbox folder in ⚙ Settings, if that's not right.`))return;
- const b=$(btnId||"get"+i);b.disabled=true;b.textContent="...";$("mid").classList.add("dl");$("hubmsg").innerHTML="<b>⬇ Sending to the seedbox...</b>";hubLabel=["Sending to","seedbox"];updateGo();
+ if(!confirm(`Get "${r.title}" (${fmt(r.size)})?\n\n${kind}\n\n1. Downloads on your seedbox to:\n${sb}\n2. When finished, copies automatically to the Plex PC:\n   ${lib.name} → ${where}\n\nChange the library/drive on the right, or the seedbox folder in ⚙ Settings, if that's not right.`))return undo();
+ $("mid").classList.add("dl");$("hubmsg").innerHTML="<b>⬇ Sending to the seedbox...</b>";hubLabel=["Sending to","seedbox"];updateGo();
  try{const d=await api("/api/grab",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:r.url,title:r.title,library:lib.name,folder,subfolder})});
-  b.textContent="✓";setTimeout(torrents,2000);autos();
- }catch(e){b.disabled=false;b.textContent="Get";alert(e.message)}
+  grabs[r.url]={id:d.id};paintGrabs();setTimeout(torrents,2000);autos();
+ }catch(e){undo();alert(e.message)}
+ }catch(e){undo();alert(e.message)}
 }
