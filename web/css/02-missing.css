@@ -1,7 +1,7 @@
 /* missing episodes */
 .missbtn{margin-top:8px;width:100%;display:flex;align-items:center;gap:8px;justify-content:center;background:#1a2030;border:1px dashed #3a4560;color:var(--txt);border-radius:10px;padding:8px 12px;cursor:pointer;font-size:13px}.missbtn:hover{border-color:var(--plex);color:var(--plex2)}
 .psmiss{margin-left:auto;font-size:11px;background:#222a3b;border:0;color:var(--plex2);border-radius:999px;padding:2px 9px;cursor:pointer;white-space:nowrap}.psmiss:hover{background:#2d374d}
-#mmodal .card{width:min(880px,95vw);max-height:88vh;display:flex;flex-direction:column}
+#mmodal .card{width:min(880px,95vw);height:88vh;display:flex;flex-direction:column}
 .mpick{display:flex;gap:8px;align-items:center;margin-top:10px}.mpick input{flex:1;padding:8px 11px;border-radius:10px;border:1px solid var(--line);background:#0f131c;color:var(--txt);font-size:13.5px}.mpick input:focus{outline:none;border-color:var(--plex)}
 #mbody{overflow:auto;flex:1;min-height:120px;margin-top:10px;padding-right:4px}
 .mhead{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.mhead h3{margin:0;flex:1}
@@ -30,7 +30,7 @@
 .mempty{text-align:center;padding:26px 10px;color:var(--mut)}.mempty b{display:block;font-size:16px;color:var(--txt);margin-bottom:6px}
 /* missing movies */
 .missrow{display:flex;gap:8px;margin-top:8px}.missrow .missbtn{margin-top:0;flex:1}
-#fmodal .card{width:min(880px,95vw);max-height:88vh;display:flex;flex-direction:column}
+#fmodal .card{width:min(880px,95vw);height:88vh;display:flex;flex-direction:column}
 #fbody{overflow:auto;flex:1;min-height:120px;margin-top:10px;padding-right:4px}
 .frole{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
 .frole button{background:#1a2030;border:1px solid var(--line);color:var(--mut);border-radius:999px;padding:4px 12px;font-size:12.5px;cursor:pointer}
@@ -95,6 +95,8 @@
 .mpick input{min-width:0;width:100%}.mpick .btn{flex:none}
 /* iPhone Safari zooms the whole page when you tap a text box smaller than 16px, and stays zoomed: keep them 16px */
 @media (max-width:640px){input,select,textarea{font-size:16px!important}}
-.inlp{background:#121826;border:1px solid #1e2534;border-radius:8px;margin:4px 0 8px;padding:4px 6px;max-height:300px;overflow:auto}
+.inlp{background:#121826;border:1px solid #1e2534;border-radius:8px;margin:4px 0 8px;padding:4px 6px;height:240px;overflow:auto}
+.inlx{float:right;background:none;border:0;color:var(--mut);cursor:pointer;font-size:12px;padding:2px 6px}.inlx:hover{color:var(--txt)}
+.btn.iget{width:108px;white-space:nowrap}.btn.iget:disabled{opacity:.55;cursor:default}
 .inlr{display:grid;grid-template-columns:1fr auto auto auto;gap:8px;align-items:center;padding:4px 2px;border-top:1px solid #1e2534;font-size:12.5px}
 .inlr .tt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

@@ -6,7 +6,7 @@
 #showdd .it .eps{margin-left:auto;font-size:11.5px;color:#7ee2a8;white-space:nowrap}.hasep{color:#7ee2a8}.dupep{color:#ffb86b}
 .badge.err{background:rgba(255,107,107,.15);color:var(--warn)}
 .get,.btn.cget{background:linear-gradient(90deg,var(--plex),var(--plex2));color:#1a1203;border:0;border-radius:9px;padding:5px 14px;font-size:12.5px;font-weight:700;cursor:pointer;min-width:58px;white-space:nowrap}
-.rget .get{flex:0 0 auto;width:auto}
+.rget .get{flex:0 0 auto;width:108px}
 .get.dim,.btn.cget.dim{opacity:.45;filter:saturate(.4)}
 .wi button.btn.sm,.btn.sm{padding:5px 12px;font-size:12.5px;border-radius:9px}
 .wi button.mk{background:transparent;border:1px solid #2c3550;color:var(--mut)}

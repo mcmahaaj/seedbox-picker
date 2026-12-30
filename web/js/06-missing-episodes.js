@@ -24,13 +24,16 @@ function inlBody(k){const v=inl[k];if(!v)return "";
  if(v.err)return `<div class="warn" style="padding:6px">${esc(v.err)}</div>`;
  if(v.busy&&!v.res.length)return `<div class="muted" style="padding:6px">🔎 Searching ${esc(v.q)}… ${esc(v.note||"")}</div>`;
  if(!v.res.length)return `<div class="muted" style="padding:6px">Nothing found for “${esc(v.q)}”. ${esc(v.note||"")}</div>`;
- return `<div class="muted" style="padding:2px 6px;font-size:12px">${v.busy?"Still searching… ":""}Results for “${esc(v.q)}” (top ${Math.min(v.res.length,10)} of ${v.res.length})</div>`+v.res.slice(0,10).map((r,i)=>`<div class="inlr"><span class="tt" title="${esc(r.title)}">${esc(r.title)}</span><span class="muted">${fmt(r.size)}</span><span class="seed">▲${r.seeders}</span><button class="btn sm" id="iget${v.id}_${i}" onclick="grab(${i},inl[${inlEsc(k)}].res,'iget${v.id}_${i}')">Get</button></div>`).join("")}
-function inlHtml(k){const v=inl[k];return v?`<div class="inlp" id="inl${v.id}"><button class="lnk" style="float:right" onclick="inlClose(${inlEsc(k)})">✕ close</button>${inlBody(k)}</div>`:""}
-function inlPaint(k){const v=inl[k],e=v&&$("inl"+v.id);if(e)e.innerHTML=`<button class="lnk" style="float:right" onclick="inlClose(${inlEsc(k)})">✕ close</button>`+inlBody(k)}
+ return `<div class="muted" style="padding:2px 6px;font-size:12px">${v.busy?"Still searching… ":""}Results for “${esc(v.q)}” (top ${Math.min(v.res.length,10)} of ${v.res.length})</div>`+v.res.slice(0,10).map((r,i)=>`<div class="inlr"><span class="tt" title="${esc(r.title)}">${esc(r.title)}</span><span class="muted">${fmt(r.size)}</span><span class="seed">▲${r.seeders}</span><button class="btn sm iget" onclick="grab(${i},inl[${inlEsc(k)}].res)" ${grabAttr(r.url)}</button></div>`).join("")}
+function inlHtml(k){const v=inl[k];return v?`<div class="inlp" id="inl${v.id}"><button class="inlx" onclick="inlClose(${inlEsc(k)})">✕ close</button>${inlBody(k)}</div>`:""}
+function inlPaint(k){const v=inl[k],e=v&&$("inl"+v.id);if(e)e.innerHTML=`<button class="inlx" onclick="inlClose(${inlEsc(k)})">✕ close</button>`+inlBody(k)}
 function inlClose(k){const v=inl[k];if(!v)return;const e=$("inl"+v.id);delete inl[k];if(e)e.remove()}
 async function inlFind(k,q,cat,rerender){
  if(inl[k]&&inl[k].q==q){inlClose(k);return}
- inlClose(k);const v=inl[k]={id:++inlN,q,res:[],busy:true,note:""};rerender();
+ inlClose(k);const v=inl[k]={id:++inlN,q,res:[],busy:true,note:""};
+ // Slot the panel in under the clicked row: redrawing the whole list would fold open sections and jump.
+ const row=window.event&&event.target.closest&&event.target.closest(".ffilm,.fseq,.mse");
+ if(row)row.insertAdjacentHTML("afterend",inlHtml(k));else rerender();
  if(indexers===null){try{indexers=(await api("/api/indexers")).indexers}catch(e){indexers=[]}}
  const ixs=indexers.length>1?indexers:[{id:"",name:"your trackers"}];let errs=[];
  await Promise.all(ixs.map(async i=>{try{const d=await api("/api/search?"+new URLSearchParams({q,cat,indexer:i.id}));if(inl[k]!==v)return;v.res=v.res.concat(d.results).sort((a,b)=>b.seeders-a.seeders||(b.grabs||0)-(a.grabs||0));inlPaint(k)}catch(e){errs.push(e.message)}}));

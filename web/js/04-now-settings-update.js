@@ -3,7 +3,7 @@ async function resolveAuto(id,action){try{await api("/api/auto/resolve",{method:
 async function autos(){
  let d;try{d=await api("/api/auto")}catch(e){return}
  const sig=d.items.map(a=>a.id+a.status).join();const changed=window._autoSig!=null&&window._autoSig!=sig;window._autoSig=sig;
- lastAutos=d.items;renderNow();hub();if(changed)torrents();
+ lastAutos=d.items;paintGrabs();renderNow();hub();if(changed)torrents();
 }
 function stepHtml(cls,ic,label,pct,mini){return `<div class="step ${cls}"><span class="ic">${ic}</span>${label}${mini?`<div class="mini"><div style="width:${pct||0}%"></div></div>`:""}</div>`}
 function renderNow(){
