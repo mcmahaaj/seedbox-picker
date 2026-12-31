@@ -60,7 +60,7 @@ def _tasklist():
 
 def _plex_updating(names):
     """Plex's own updater/installer is running: leave Plex alone while it swaps versions."""
-    return any(n.startswith("plexmediaserver-") or n in ("plex update service.exe", "plexupdater.exe")
+    return any(n.startswith("plexmediaserver-") or n == "plexupdater.exe"
                or (n.startswith("plex") and "install" in n) for n in names)
 
 
