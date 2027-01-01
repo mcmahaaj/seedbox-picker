@@ -1,5 +1,6 @@
 # Pinned shows: follow a TV show, see which seasons/episodes Plex has, and flag
 # episodes that aired but are not in Plex yet (TVmaze, free). Re-checked in the background.
+# "Offseason" hides a pin (pin["offseason"] = the day it was set) until a later episode airs.
 PINS_PATH = os.path.join(APP_DIR, "pinned_shows.json")
 PIN_NEW_DAYS = 14          # an unfetched episode counts as "new" for this long after it airs
 PIN_CHECK_EVERY = 6 * 3600
@@ -10,6 +11,23 @@ _PIN_STATE = {"at": 0.0, "error": ""}
 def _pins_load():
     d = _json_load(PINS_PATH, [])
     return d if isinstance(d, list) else []
+
+
+def _pin_back(pin, tv, today):
+    """True once an episode has aired after the day this show was put on offseason."""
+    return any(e[0] >= 1 and e[3] and pin["offseason"] < e[3] <= today for e in tv["eps"])
+
+
+def _pin_offseason(key, day):
+    """Set (day) or clear (None) the offseason mark, re-reading the file so a slow check can't undo other changes."""
+    with _PIN_LOCK:
+        pins = _pins_load()
+        for p in pins:
+            if p["key"] == key:
+                p.pop("offseason", None)
+                if day:
+                    p["offseason"] = day
+        _json_save(PINS_PATH, pins)
 
 
 def _pin_row(pin, tv, epi, today):
@@ -51,6 +69,10 @@ def _pins_report(refresh=False):
         except Exception as ex:
             print(f"[pins] {pin['title']}: {ex}")
             tv = None
+        if pin.get("offseason"):
+            if not (tv and _pin_back(pin, tv, today)):
+                continue
+            _pin_offseason(pin["key"], None)
         if not tv:
             out.append({"title": pin["title"], "key": pin["key"], "year": pin.get("year"), "error": "Couldn't find this show on TVmaze", "seasons": [], "new": []})
             continue
@@ -68,7 +90,8 @@ def api_pins():
         abort(502, f"Couldn't reach TVmaze ({ex.reason}).")
     with _PIN_LOCK:
         _PIN_STATE["at"] = time.time()
-    return jsonify(pins=rows, new=sum(len(r["new"]) for r in rows))
+    off = [{"key": p["key"], "title": p["title"]} for p in _pins_load() if p.get("offseason")]
+    return jsonify(pins=rows, offseason=off, new=sum(len(r["new"]) for r in rows))
 
 
 @app.post("/api/pins/add")
@@ -80,6 +103,7 @@ def api_pins_add():
     sh = next((s for s in _library_shows() if s["key"] == k), None) or {"title": name, "year": None, "key": k}
     pins = _pins_load()
     if any(p["key"] == sh["key"] for p in pins):
+        _pin_offseason(sh["key"], None)
         return jsonify(ok=True, dup=True)
     cache = _json_load(MISSING_CACHE_PATH, {})
     tv = _tvmaze_show(sh, cache)
@@ -96,6 +120,13 @@ def api_pins_add():
 def api_pins_remove():
     k = (request.get_json(force=True) or {}).get("key") or ""
     _json_save(PINS_PATH, [p for p in _pins_load() if p["key"] != k])
+    return jsonify(ok=True)
+
+
+@app.post("/api/pins/offseason")
+def api_pins_offseason():
+    b = request.get_json(force=True) or {}
+    _pin_offseason(b.get("key") or "", time.strftime("%Y-%m-%d") if b.get("on") else None)
     return jsonify(ok=True)
 
 

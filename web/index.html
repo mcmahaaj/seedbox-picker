@@ -74,7 +74,7 @@
  <section class="pane miss" data-col="miss" id="misspane">
   <div class="ph" onclick="toggleCol('miss')"><button class="tog" title="Collapse / expand">▾</button><span class="ic">🧭</span><div><h2>What am I missing?</h2><div class="tag">Pinned shows, missing episodes, missing movies</div></div><span class="grow"></span><span class="newbadge" id="pinbadge" style="display:none"></span></div>
   <div class="body">
-   <details class="mcap" id="subpins" open ontoggle="localStorage.subPins=this.open?1:'0'"><summary><span>📌 Pinned shows</span><span class="newbadge" id="pinbadge2" style="display:none"></span><span class="muted" id="pinsum"></span></summary>
+   <details class="mcap" id="subpins" open ontoggle="localStorage.subPins=this.open?1:'0';if(this.open&&window.pinCollapse)pinCollapse()"><summary><span>📌 Pinned shows</span><span class="newbadge" id="pinbadge2" style="display:none"></span><span class="muted" id="pinsum"></span></summary>
     <div class="mcapin"><form class="pinadd" onsubmit="event.preventDefault();pinAdd()"><input id="pinin" list="mshows" placeholder="Pin a show: type its name..." autocomplete="off" onfocus="missLoadNames()"><button class="sbtn">📌 Pin</button><button type="button" class="btn" title="Check TVmaze again" onclick="pinsLoad(true)">↻</button></form>
     <div id="pinlist"><div class="muted">Pin a show and it will tell you when a new episode airs that you don't have yet.</div></div></div></details>
    <details class="mcap" id="subeps"><summary><span>📺 Missing episodes</span><span class="muted" id="epsum"></span></summary>
