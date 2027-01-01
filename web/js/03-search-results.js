@@ -54,7 +54,7 @@ function paneDrop(y){const k=window._dragPane;const t=paneTarget(y);
  document.querySelectorAll(".leftcol>section").forEach(s=>s.classList.remove("dragging","dropbefore","dropafter"));window._dragPane=null;
  if(!k||!t)return;const {order}=paneGroups();order.splice(order.indexOf(k),1);let i=order.indexOf(paneKey(t.el));if(!t.before)i++;order.splice(i,0,k);setPaneOrder(order,k)}
 function applyCols(){const st=colState();document.querySelectorAll("[data-col]").forEach(el=>el.classList.toggle("collapsed",!!st[el.dataset.col]))}
-function toggleCol(k){const st=colState();st[k]=!st[k];localStorage.collapsed=JSON.stringify(st);applyCols()}
+function toggleCol(k){const st=colState();st[k]=!st[k];localStorage.collapsed=JSON.stringify(st);applyCols();if(k=="miss"&&!st[k])pinCollapse()}
 let indexers=null,searchSeq=0;
 async function loadIndexerNames(){try{if(indexers===null)indexers=(await api("/api/indexers")).indexers;const n=indexers.map(i=>i.name).filter(Boolean);
  if(n.length)$("q").placeholder="🔍 Search "+(n.length<=3?n.join(" & "):n.slice(0,2).join(", ")+` + ${n.length-2} more`)+"..."}catch(e){}}
